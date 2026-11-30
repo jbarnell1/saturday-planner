@@ -203,7 +203,10 @@ class Jobs:
         else:
             out.append(f"no Google Maps lookups: {why}")
         if rules.price_lookup_enabled:
-            unpriced = [i for i in self.db.ideas(["active"]) if i["cost"] is None][: rules.price_lookups_per_run]
+            ideas = self.db.ideas(["active"])
+            unpriced = [i for i in ideas if i["cost"] is None]
+            unpriced += [i for i in ideas if price_is_stale(i, today, rules)]
+            unpriced = unpriced[: rules.price_lookups_per_run]
             if unpriced:
                 result = self.claude.lookup_prices(unpriced)
                 out.append(f"{len(result['priced'])} of {len(unpriced)} prices found online"
@@ -247,6 +250,28 @@ def pass_warnings(db, today: date, warn_days: int) -> list[str]:
         elif left <= warn_days:
             out.append(f"{p['name']} expires in {left} days ({when}).")
     return out
+
+
+def price_is_stale(idea: dict, today: date, rules) -> bool:
+    """A price found online is looked up again when it is older than the re-verify span, or when
+    a child has had a birthday since it was found (admission is priced by age)."""
+    if idea["cost"] is None or idea["cost_source"] != "web" or not idea["cost_checked_on"]:
+        return False
+    found = date.fromisoformat(idea["cost_checked_on"])
+    if (today - found).days > rules.verify_months * 30.4:
+        return True
+    for person in rules.family or []:
+        if person.get("role") != "child" or not person.get("born"):
+            continue
+        born = date.fromisoformat(str(person["born"]))
+        for year in (found.year, today.year):
+            try:
+                birthday = born.replace(year=year)
+            except ValueError:  # 29 February
+                birthday = date(year, 3, 1)
+            if found < birthday <= today:
+                return True
+    return False
 
 
 def verification_queue(db, today: date, months: int) -> list[dict]:

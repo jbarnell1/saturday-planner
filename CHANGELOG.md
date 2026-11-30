@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A price found online is looked up again after a child's birthday (admission is priced by
+  age) and when it is older than the re-verify span.
+
 ## 0.2.1
 
 - **The price search asks about one place at a time.** Asked about eight at once, it priced two

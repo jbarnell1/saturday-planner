@@ -419,3 +419,20 @@ def test_an_older_database_gains_the_new_columns_on_start(tmp_path):
     assert upgraded.add_idea(name="Somewhere", place_id="p1")
     assert upgraded.one("SELECT place_id FROM ideas")["place_id"] == "p1"
     assert "hours_note" in {r["name"] for r in upgraded.all("PRAGMA table_info(stops)")}
+
+
+def test_a_found_price_is_looked_up_again_after_a_childs_birthday_or_when_old(db, planner):
+    from saturday.scheduler import price_is_stale
+    rules = planner.rules()  # the demo children were born on 2021-09-14 and 2023-11-02
+    museum = idea(db, "state-history-museum")
+    db.update_idea(museum["id"], cost=25, cost_source="web", cost_checked_on="2027-03-01")
+    found = idea(db, "state-history-museum")
+    assert not price_is_stale(found, date(2027, 3, 3), rules)
+    assert price_is_stale(found, date(2027, 9, 14), rules), "a child had a birthday"
+    assert price_is_stale(found, date(2027, 9, 10), rules), "older than six months"
+    db.update_idea(museum["id"], cost_checked_on="2027-08-01")
+    recent = idea(db, "state-history-museum")
+    assert not price_is_stale(recent, date(2027, 9, 13), rules)
+    assert price_is_stale(recent, date(2027, 9, 14), rules)
+    typed = idea(db, "maple-falls-zoo")
+    assert not price_is_stale(typed, date(2030, 1, 1), rules), "a price a person typed is left alone"

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Saturday Planner{% endblock %}
+{% block content %}
+{% if setup %}
+<p class="eyebrow">First run</p>
+<h1>Set up the planner</h1>
+<p class="lede">The first account plans and approves. Add the rest of the household under Settings.</p>
+<form method="post" action="{{ base }}/setup" class="card stack">
+  <label>Your first name<input name="name" required value="{{ first.name if first else '' }}" autocomplete="given-name"></label>
+  <label>Sign-in name<input name="identity" required value="{{ first.identity if first and first.identity else '' }}" autocomplete="username" autocapitalize="none"></label>
+  <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+  <button class="btn">Create the account</button>
+</form>
+{% else %}
+<p class="eyebrow">Saturday Planner</p>
+<h1>Sign in</h1>
+<form method="post" action="{{ base }}/login" class="card stack">
+  <label>Sign-in name<input name="identity" required autocomplete="username" autocapitalize="none" autofocus></label>
+  <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+  <button class="btn">Sign in</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,69 @@
+name: Bug report
+description: Something does not work the way the README says it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please remove API keys, hostnames, town and family names and
+        anything else private before you paste. For a security problem, do not open an issue:
+        use Security > Report a vulnerability instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+      placeholder: |
+        1. Opened Plan for Saturday
+        2. Tapped "Re-roll"
+        3. The page showed "..."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - The options the rules engine builds (a rule was broken, or a good plan was missed)
+        - Claude (weekly plan, chat, Surprise me, reflection, discovery)
+        - Plan states (decide, discussed, wrap-up)
+        - Schedule and nudges
+        - Forecast
+        - Idea bank, memberships or equipment
+        - Sign-in
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag you run (for example 0.1.0), or the commit if you run from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose, published image
+        - Docker Compose with the Tailscale sidecar (deploy/stack)
+        - Without Docker (uv)
+        - sat demo
+    validations:
+      required: true
+  - type: dropdown
+    id: reproduces
+    attributes:
+      label: Does it happen in the demo
+      description: "`sat demo` runs an invented household on a pinned date, so a bug that shows there is easy to fix."
+      options:
+        - "Yes"
+        - "No"
+        - Not tried
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs --tail 100 saturday`, and the row from Settings > What runs by itself > Recent runs if a job failed."
+      render: text

@@ -1,0 +1,20 @@
+# Saturday Planner on one machine. See README.md.
+#   cp .env.example .env      # set the API key, or leave it empty: the rules engine plans alone
+#   docker compose up -d
+#   open http://localhost:8060
+name: saturday-planner
+
+services:
+  saturday:
+    image: ghcr.io/jbarnell1/saturday-planner:latest
+    build: .
+    container_name: saturday-planner
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ${SAT_DATA:-./data}:/data
+      # Your own seed file (towns, ideas, memberships, people). Loaded once, into an empty database.
+      - ${SAT_SEED:-./seed}:/seed:ro
+    ports:
+      # Local only: put a reverse proxy (Tailscale serve, Caddy, nginx) in front.
+      - 127.0.0.1:8060:8060

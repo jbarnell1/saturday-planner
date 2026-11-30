@@ -1,0 +1,197 @@
+<p align="center">
+  <img src="docs/brand/logo-160.png" width="128" height="128" alt="Saturday Planner logo: a smiling sun rising over a folded map">
+</p>
+
+<h1 align="center">Saturday Planner</h1>
+
+<p align="center">
+  Proposes a family outing for each Saturday by Wednesday morning, so nobody makes household
+  decisions on Saturday morning.
+</p>
+
+<p align="center">
+  <a href="https://github.com/jbarnell1/saturday-planner/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/jbarnell1/saturday-planner/ci.yml?branch=main&label=ci"></a>
+  <a href="https://github.com/jbarnell1/saturday-planner/tags"><img alt="Latest tag" src="https://img.shields.io/github/v/tag/jbarnell1/saturday-planner?sort=semver&label=version"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/github/license/jbarnell1/saturday-planner"></a>
+  <a href="https://github.com/jbarnell1/saturday-planner/pkgs/container/saturday-planner"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/ghcr.io-jbarnell1%2Fsaturday--planner-2496ed?logo=docker&logoColor=white"></a>
+  <a href="https://github.com/jbarnell1/saturday-planner/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/jbarnell1/saturday-planner"></a>
+  <a href="https://github.com/jbarnell1/saturday-planner/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/jbarnell1/saturday-planner"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/phone-household.png" width="30%" alt="The household page on a phone: leave at 8:15, three stops with times and costs, home by 1:30, the forecast and what to pack">
+  &nbsp;
+  <img src="docs/screenshots/phone-plan.png" width="30%" alt="The planning view: a note from Claude about the week, budget left, out-of-town and nap-stretch counters, and the first option">
+  &nbsp;
+  <img src="docs/screenshots/phone-option.png" width="30%" alt="One option with its reasons, a packing list, and the Approve, Re-roll and Not this one buttons">
+</p>
+
+<p align="center"><sub>Screenshots show <code>sat demo</code>: an invented family in an invented town. See <a href="docs/screenshots/README.md">how they were made</a>.</sub></p>
+
+## What it is
+
+A self-hosted web app for one household. Every Wednesday at 6:00 AM it builds two options for
+the coming Saturday: where to go, when to leave, what each stop costs and when you will be home.
+One parent picks an option, talks it over with the other in person, and taps Discussed. Only
+then does the plan show on the page both adults see. On Saturday that page is the itinerary.
+
+What makes it different is how the work is split. **A rules engine in plain code keeps every
+plan inside your house rules** (a monthly budget, home in time for the nap, no repeats inside
+eight weeks, an adult stop on every out-of-town trip), and **Claude adds the judgment** about
+what fits this particular week and learns from what the family accepts and does. A language
+model is good at "it has been a heavy week, keep it gentle" and unreliable at arithmetic and at
+never forgetting a rule. Code is the reverse. Each does the half it is good at, and if the API
+is unavailable the rules engine plans alone.
+
+## Features
+
+- **Options by Wednesday, without anyone remembering to start it.** One nap-safe plan and one
+  nap-stretch plan, each timed to the minute and priced for the whole family.
+- **House rules that hold.** Budget, outing window, nap-stretch days and out-of-town Saturdays
+  per month, no repeats, seasons, opening hours, equipment and weather limits. Every rule is a
+  setting, and every plan is checked against all of them before you see it.
+- **Talk it over with Claude.** "Cheaper", "keep it close, we are worn out", "we have a party at
+  2:00". Claude revises the options through the same tools, and a plan that breaks a rule is
+  refused before it is saved.
+- **Deciding and telling stay human.** Nothing shows on the household page until the plan is
+  marked discussed. Until then it says only "Plan coming by Thursday".
+- **It learns, and you can read what it learned.** Every option and what became of it is logged.
+  Notes like "outdoor plans under 45°F get turned down" need three supporting events before they
+  count, can be edited, pinned, deleted and undone, and never loosen a rule.
+- **Weather with a backup.** The forecast is re-checked Thursday and Friday evening. An outdoor
+  plan that fails the weather rule is flagged, with its indoor backup one tap away.
+- **Memberships and passes pay for themselves.** Member admissions count as $0, visits on a pass
+  are counted, and expiry is flagged 60 days out.
+- **Surprise me.** One button for one idea for right now or tonight, with a one-line reason.
+- **Cheap to run.** About $2 a month in API use by the build's estimate, with a monthly cap you
+  set. At the cap, and with no key at all, the rules engine keeps planning.
+
+<p align="center">
+  <img src="docs/screenshots/desktop-plan.png" width="92%" alt="The planning view on a desktop: this week's two options side by side with times, costs and month counters">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/phone-learned.png" width="30%" alt="What I've learned: pinned and active notes with their evidence counts, and edit, pin and delete">
+  &nbsp;
+  <img src="docs/screenshots/phone-surprise.png" width="30%" alt="Surprise me: one idea for tonight with leave time, home time and cost">
+</p>
+
+## Quick start
+
+Try it with the invented demo household. No API key, no setup:
+
+```bash
+docker run --rm -p 8061:8061 ghcr.io/jbarnell1/saturday-planner sat demo --host 0.0.0.0
+```
+
+Open <http://localhost:8061>. The demo is pinned to a Wednesday morning with options waiting.
+
+To run it for your own household:
+
+```bash
+git clone https://github.com/jbarnell1/saturday-planner && cd saturday-planner
+cp .env.example .env                              # add ANTHROPIC_API_KEY, or leave it empty
+mkdir -p data seed && sudo chown 1000 data
+cp src/saturday/seeds/demo.yaml seed/seed.yaml    # then edit it: your towns, ideas, memberships
+docker compose up -d
+```
+
+Open <http://localhost:8060> and create the planner account. The seed file is loaded once, into
+an empty database; its format is in [docs/SEED.md](docs/SEED.md). Everything in it can be edited
+in the app afterwards.
+
+For a household on a tailnet, [deploy/stack](deploy/stack/README.md) runs the app behind its own
+Tailscale name with sign-in by tailnet identity.
+
+### Without Docker
+
+```bash
+uv sync
+uv run sat demo                           # the invented household, at http://127.0.0.1:8061
+SAT_SEED_FILE=seed/seed.yaml uv run sat serve
+uv run sat plan --engine                  # print this Saturday's options in the terminal
+```
+
+## How a week goes
+
+| When | What happens |
+|---|---|
+| Wednesday 6:00 AM | Claude builds this Saturday's options through the rules engine and writes a short reason for each. A nudge says they are ready. |
+| Wednesday | The planner opens the planning view and approves an option, swaps a stop, re-rolls, or talks it over with Claude. |
+| By Thursday evening | They tell the other adult in person, confirm each stop's hours, and tap Discussed. Now the plan is on the household page. If nothing is decided by Thursday noon, the page warns and a second nudge goes out. |
+| Thursday and Friday 6:00 PM | The forecast is re-checked. A plan that now fails the weather rule is flagged with its backup. |
+| Saturday | The household page is the itinerary: leave time, stops with addresses, costs, home-by time and what to pack. |
+| Sunday | A reminder to log what was spent and a quick rating. Budget, visit history and pass use update, and the reflection job updates the learned notes. |
+
+"Plan a day" runs the same flow for any other date: a morning, an afternoon after the nap, an
+evening or a full day.
+
+## What leaves your server
+
+- **api.weather.gov**, for forecasts: a town's coordinates and the app's name. No key. Set
+  `SAT_FORECAST=off` to stop it.
+- **The Claude API**, only if you set `ANTHROPIC_API_KEY`. Prompts carry first names, ages, the
+  home town, your house rules, the idea bank and the outing history. They never carry a home
+  address. The discovery job, off by default, adds web search.
+- **Your ntfy server**, only if you set `SAT_NTFY_URL`.
+
+Nothing else. The pages load no fonts, scripts or images from other hosts, and there is no
+telemetry.
+
+## Configuration
+
+House rules live in the app, under Settings: every one has a default and can be changed without
+touching code. The machine settings below go in `.env`.
+
+| Setting | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | A Claude API key made for the planner. Empty: the rules engine plans alone |
+| `SAT_AUTH` | `local` (accounts with passwords), `tailscale` (trust the tailnet identity header), or `none` |
+| `SAT_TZ` | The household's time zone. Schedules are read in it |
+| `SAT_SEED_FILE` | A seed file loaded into an empty database |
+| `SAT_FORECAST` | `nws` or `off` |
+| `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
+| `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
+| `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |
+
+The full list with comments is in [.env.example](.env.example).
+
+## Documentation
+
+| Doc | What it answers |
+|---|---|
+| [docs/SEED.md](docs/SEED.md) | How do I describe my towns, ideas, memberships and equipment? |
+| [deploy/stack/README.md](deploy/stack/README.md) | How do I run it behind Tailscale with sign-in by identity? |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Why is it built this way? |
+| [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | What does it promise, and which test holds each promise? |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What works today, what are the limits, what is next? |
+| [SECURITY.md](SECURITY.md) | How does sign-in work, and what can Claude do and not do? |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How do I set it up and send a change? |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release? |
+
+## Project status and roadmap
+
+Version 0.1.0, used by one household. Everything in the list above is built and tested, but it
+is new: expect rough edges. Forecasts are United States only, drive times are numbers you enter,
+and the Claude jobs have been tested against a scripted stand-in more than against real weeks.
+The honest list is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## How it was built
+
+This project was built with heavy help from Claude Code, from a written build spec, in the open
+about that. The rules engine is plain Python with a test for every house rule, and the spec's
+acceptance checks are tests too ([docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)): 135 tests, no network
+needed, run on every push along with a Docker build and a secret scan.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+
+Run it on a private network. Report a vulnerability privately through GitHub's Security tab.
+See [SECURITY.md](SECURITY.md).
+
+## License
+
+[AGPL-3.0](LICENSE).

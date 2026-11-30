@@ -1,0 +1,484 @@
+# An invented household and an invented corner of the map, for trying the planner and for
+# screenshots. Nothing here is a real place or a real family. Copy it, replace every section
+# with your own, and point SAT_SEED_FILE at your copy. Format: docs/SEED.md.
+
+settings:
+  home_town: Maple Falls
+  in_town_regions: [Maple Falls]
+  grace_regions: [Port Ashby]
+  family:
+    - {name: Alex, role: adult}
+    - {name: Sam, role: adult}
+    - {name: Riley, role: child, born: "2021-09-14"}
+    - {name: Jo, role: child, born: "2023-11-02"}
+
+users:
+  - {name: Alex, role: planner, identity: alex}
+  - {name: Sam, role: household, identity: sam}
+
+towns:
+  - {name: Maple Falls, region: Maple Falls, drive: 12}
+  - {name: Cedar Bend, region: Cedar Bend, drive: 33}
+  - {name: Hollis, region: Small towns, drive: 28}
+  - {name: Ashby West, region: Port Ashby, drive: 48}
+  - {name: Port Ashby, region: Port Ashby, drive: 65}
+  - {name: Larkspur, region: Larkspur, drive: 60}
+  - {name: Granite City, region: Granite City, drive: 130}
+
+equipment:
+  - key: bikes
+    name: Bikes
+    modes:
+      - {key: four_riders, name: Four riders on their own bikes, people: 4}
+      - {key: child_seats, name: Two adult bikes with child seats, people: 4}
+    months: [3, 4, 5, 6, 7, 8, 9, 10, 11]
+    min_feels_like: 50
+    max_wind: 20
+    dry: true
+    travels: false
+    packing: [Helmets, Bike lock]
+    notes: Four riders suits a paved loop of a mile or two. Child seats suit longer rides.
+  - key: kayaks
+    name: Kayaks
+    modes:
+      - {key: two_tandems, name: Two tandem kayaks, people: 4}
+    months: [6, 7, 8, 9]
+    min_feels_like: 75
+    max_wind: 10
+    no_storms: true
+    travels: false
+    packing: [Life jackets for both children, Dry bag]
+    notes: Flat water only.
+
+ideas:
+  # --- Maple Falls (home) ---
+  - key: discovery-barn
+    name: Discovery Barn Children's Museum
+    town: Maple Falls
+    role: kids
+    category: museum
+    cost: 36
+    cost_notes: $9 a person at the door
+    setting: indoor
+    hours: daily 09:00-17:00
+    minutes: 120
+    verified: "2026-11-20"
+    favorite: true
+    notes: Home base for cold days.
+    visited: ["2026-09-26"]
+  - key: maple-falls-zoo
+    name: Maple Falls Zoo
+    town: Maple Falls
+    role: kids
+    category: zoo
+    cost: 37
+    cost_notes: $10 adults, $8.50 ages 3 to 12
+    setting: outdoor
+    hours: daily 09:00-17:00
+    minutes: 120
+    verified: "2026-11-20"
+    visited: ["2026-10-17"]
+  - key: maple-falls-library
+    name: Maple Falls Public Library
+    town: Maple Falls
+    role: kids
+    category: library
+    cost: 0
+    setting: indoor
+    hours: Mon-Fri 09:00-20:00; Sat 09:00-18:00; Sun 12:00-18:00
+    minutes: 75
+    verified: "2026-11-20"
+    notes: Kids' area and Saturday story time at 10:30.
+  - key: state-history-museum
+    name: State History Museum
+    town: Maple Falls
+    role: both
+    category: history
+    cost: 20
+    cost_notes: Ages 5 and under are free
+    setting: indoor
+    hours: Tue-Sat 09:00-17:00
+    minutes: 100
+    notes: Full-size locomotive and a biplane.
+  - key: college-art-museum
+    name: College Art Museum
+    town: Maple Falls
+    role: both
+    category: art
+    cost: 0
+    setting: indoor
+    hours: Tue-Sat 10:00-17:00
+    minutes: 60
+    notes: Hands-on art room for kids.
+  - key: mill-district
+    name: Mill District galleries and antiques
+    town: Maple Falls
+    role: adults
+    category: antiques
+    cost: 10
+    cost_notes: $0 to $20, depending on what comes home
+    setting: indoor
+    minutes: 50
+  - key: tin-cup-coffee
+    name: Tin Cup Coffee
+    town: Maple Falls
+    role: adults
+    category: coffee
+    cost: 14
+    setting: indoor
+    hours: daily 07:00-18:00
+    minutes: 40
+    verified: "2026-11-20"
+  - key: second-story-books
+    name: Second Story Books and Bakery
+    town: Maple Falls
+    role: adults
+    category: bakery
+    cost: 16
+    setting: indoor
+    hours: Tue-Sun 08:00-17:00
+    minutes: 45
+  - key: thrift-loop
+    name: Thrift loop
+    town: Maple Falls
+    role: adults
+    category: thrift
+    cost: 20
+    cost_notes: Set a cap. A small budget for each kid.
+    setting: indoor
+    hours: daily 09:00-18:00
+    minutes: 50
+  - key: heritage-village
+    name: Heritage Village and soda fountain
+    town: Maple Falls
+    role: both
+    category: garden
+    cost: 10
+    setting: outdoor
+    months: [4, 5, 6, 7, 8, 9, 10]
+    hours: daily 09:00-17:00
+    minutes: 90
+    notes: Botanical garden and an old-time soda fountain.
+  - key: lakeside-gardens
+    name: Lakeside Gardens
+    town: Maple Falls
+    role: both
+    category: garden
+    cost: 0
+    setting: outdoor
+    months: [4, 5, 6, 7, 8, 9, 10]
+    minutes: 75
+    notes: Tulips in April.
+  - key: riverfront-playground
+    name: Riverfront Park playground
+    town: Maple Falls
+    role: kids
+    category: playground
+    cost: 0
+    setting: outdoor
+    minutes: 60
+  - key: park-mini-train
+    name: Gage Hollow mini-train and carousel
+    town: Maple Falls
+    role: kids
+    category: train
+    cost: 12
+    setting: outdoor
+    months: [4, 5, 6, 7, 8, 9, 10]
+    hours: daily 10:00-17:00
+    minutes: 60
+    notes: Next to the zoo.
+  - key: zoo-lights
+    name: Zoo Lights
+    town: Maple Falls
+    role: both
+    category: lights
+    cost: 28
+    setting: outdoor
+    season: ["11-21", "12-31"]
+    hours: daily 17:00-21:00
+    minutes: 75
+    notes: An evening plan.
+  - key: bowl-and-scoop
+    name: Bowl and Scoop ice cream
+    town: Maple Falls
+    role: food
+    category: food
+    cost: 16
+    setting: indoor
+    hours: daily 11:00-21:00
+    minutes: 35
+  - key: fitness-loop-ride
+    name: Gage Hollow fitness loop ride
+    town: Maple Falls
+    role: both
+    category: trail
+    cost: 0
+    setting: outdoor
+    equipment: bikes
+    equipment_mode: four_riders
+    minutes: 70
+    notes: Two-mile paved loop. Pairs with the zoo.
+  - key: lake-paddle
+    name: Lake Maple paddle
+    town: Maple Falls
+    role: both
+    category: paddle
+    cost: 0
+    setting: outdoor
+    equipment: kayaks
+    minutes: 90
+    notes: Check the launch point.
+
+  # --- Cedar Bend, 33 minutes ---
+  - key: cedar-bend-library
+    name: Cedar Bend Public Library
+    town: Cedar Bend
+    role: kids
+    category: library
+    cost: 0
+    setting: indoor
+    hours: Mon-Sat 09:00-18:00
+    minutes: 75
+    notes: Large children's area, next to downtown.
+  - key: natural-history-hall
+    name: University Natural History Hall
+    town: Cedar Bend
+    role: kids
+    category: museum
+    cost: 10
+    cost_notes: Donation, about $10
+    setting: indoor
+    hours: Tue-Sat 09:00-17:00
+    minutes: 80
+  - key: prairie-nature-center
+    name: Prairie Nature Center
+    town: Cedar Bend
+    role: kids
+    category: nature
+    cost: 0
+    setting: mixed
+    hours: Tue-Sat 09:00-17:00
+    minutes: 80
+    notes: Live animals indoors, trails outside.
+  - key: front-street-stroll
+    name: Front Street stroll
+    town: Cedar Bend
+    role: adults
+    category: shopping
+    cost: 15
+    cost_notes: $10 to $20
+    setting: mixed
+    minutes: 50
+    notes: Coffee, bookshops, a toy store and an antique mall.
+  - key: cedar-bend-market
+    name: Cedar Bend Farmers' Market
+    town: Cedar Bend
+    role: both
+    category: market
+    cost: 12
+    setting: outdoor
+    months: [4, 5, 6, 7, 8, 9, 10, 11]
+    hours: Sat 07:30-11:30
+    minutes: 60
+
+  # --- Small towns ---
+  - key: hollis-creamery
+    name: Hollis creamery and a ridge drive
+    town: Hollis
+    role: both
+    category: farm
+    cost: 10
+    setting: mixed
+    hours: Mon-Sat 09:00-17:00
+    minutes: 50
+  - key: hollis-antiques
+    name: Hollis antique row
+    town: Hollis
+    role: adults
+    category: antiques
+    cost: 0
+    cost_notes: Free to browse
+    setting: indoor
+    hours: Wed-Sat 10:00-17:00
+    minutes: 45
+
+  # --- Port Ashby metro: home by 1:30 with the grace ---
+  - key: marble-works
+    name: Marble Works
+    town: Ashby West
+    area: "Ashby: West"
+    role: both
+    category: art
+    cost: 10
+    cost_notes: Free to watch, plus marbles
+    setting: indoor
+    hours: Tue-Sat 10:00-17:00
+    minutes: 60
+    notes: Marble-making demos. Call for the schedule.
+  - key: west-end-thrift
+    name: West End antique mall
+    town: Ashby West
+    area: "Ashby: West"
+    role: adults
+    category: antiques
+    cost: 10
+    setting: indoor
+    hours: daily 10:00-18:00
+    minutes: 40
+  - key: paper-studio
+    name: Paper Studio art sessions
+    town: Port Ashby
+    area: "Ashby: Center"
+    role: kids
+    category: art
+    cost: 0
+    setting: indoor
+    hours: Mon-Sat 09:30-16:00
+    minutes: 60
+    verified: "2026-11-20"
+    notes: Free 50-minute art sessions.
+  - key: station-model-trains
+    name: Grand Station model train gallery
+    town: Port Ashby
+    area: "Ashby: Center"
+    role: kids
+    category: train
+    cost: 0
+    cost_notes: Parking extra
+    setting: indoor
+    hours: Tue-Sun 10:00-17:00
+    minutes: 45
+  - key: science-hall
+    name: Science Hall at Grand Station
+    town: Port Ashby
+    area: "Ashby: Center"
+    role: kids
+    category: science
+    cost: 64
+    cost_notes: About $16 each on weekends
+    setting: indoor
+    hours: daily 10:00-17:00
+    minutes: 150
+  - key: crossroads-roasters
+    name: Crossroads Roasters
+    town: Port Ashby
+    area: "Ashby: Center"
+    role: adults
+    category: coffee
+    cost: 12
+    setting: indoor
+    hours: daily 07:00-17:00
+    minutes: 40
+  - key: card-makers-museum
+    name: Card Makers visitor center
+    town: Port Ashby
+    area: "Ashby: Center"
+    role: adults
+    category: museum
+    cost: 0
+    setting: indoor
+    hours: Mon-Sat 09:30-16:30
+    minutes: 45
+  - key: port-ashby-zoo
+    name: Port Ashby Zoo and Aquarium
+    town: Port Ashby
+    area: "Ashby: Park"
+    role: kids
+    category: zoo
+    cost: 72
+    cost_notes: $20 adults, $16 children
+    setting: outdoor
+    hours: daily 09:30-16:00
+    minutes: 210
+    notes: A nap-stretch day.
+  - key: sculpture-museum
+    name: Port Ashby Museum of Art
+    town: Port Ashby
+    area: "Ashby: Park"
+    role: adults
+    category: art
+    cost: 0
+    cost_notes: Parking extra
+    setting: indoor
+    hours: Thu-Mon 10:00-17:00
+    minutes: 60
+    notes: Sculpture lawn for the kids.
+
+  # --- Larkspur, an hour ---
+  - key: hills-discovery-center
+    name: Hills Discovery Center
+    town: Larkspur
+    role: both
+    category: science
+    cost: 38
+    setting: indoor
+    hours: Tue-Sat 10:00-17:00
+    minutes: 110
+  - key: college-row-stroll
+    name: College Row stroll
+    town: Larkspur
+    role: adults
+    category: shopping
+    cost: 15
+    cost_notes: $10 to $20
+    setting: mixed
+    minutes: 45
+    notes: Donuts, coffee and bookshops.
+
+  # --- Granite City: a full day, always a nap-stretch ---
+  - key: granite-city-zoo
+    name: Granite County Zoo
+    town: Granite City
+    role: kids
+    category: zoo
+    cost: 68
+    setting: outdoor
+    hours: daily 09:00-17:00
+    minutes: 180
+  - key: old-town-stroll
+    name: Old Town stroll
+    town: Granite City
+    role: adults
+    category: shopping
+    cost: 15
+    cost_notes: $10 to $20
+    setting: mixed
+    minutes: 45
+
+passes:
+  - key: zoo-membership
+    name: Zoo membership
+    kind: membership
+    people: Whole family
+    start: "2026-07-01"
+    expiry: "2027-06-30"
+    notes: Free at home and half price at zoos on the reciprocal list. Bring the card and a photo ID.
+    covers:
+      - {idea: maple-falls-zoo, coverage: free}
+      - {idea: port-ashby-zoo, coverage: half}
+      - {idea: granite-city-zoo, coverage: half}
+  - key: discovery-membership
+    name: Discovery Barn membership
+    kind: membership
+    people: Whole family plus one
+    start: "2026-09-01"
+    expiry: "2027-08-31"
+    notes: Free at home and half price at children's museums in the reciprocal network.
+    covers:
+      - {idea: discovery-barn, coverage: free}
+      - {idea: hills-discovery-center, coverage: half}
+  - key: city-pass
+    name: Port Ashby city pass
+    kind: pass
+    held: false
+    cost: 259.80
+    notes: Not bought yet. One visit a year at most venues.
+    covers:
+      - {idea: science-hall, coverage: free, visits: 1}
+      - {idea: port-ashby-zoo, coverage: free, visits: 1}
+
+pairings:
+  - {name: Grand Station, ideas: [paper-studio, station-model-trains, crossroads-roasters], note: Nearly free.}
+  - {name: Cedar Bend, ideas: [cedar-bend-library, front-street-stroll], note: The library, then Front Street.}
+  - {name: Larkspur, ideas: [hills-discovery-center, college-row-stroll], note: The Discovery Center at 10:00, then College Row.}

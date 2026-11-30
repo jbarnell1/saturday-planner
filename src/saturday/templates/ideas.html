@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Idea bank · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow">Idea bank</p>
+<div class="title-row">
+  <h1>{{ ideas|length }} <small>of {{ total }}</small></h1>
+  <a class="btn small" href="{{ base }}/add">Quick add</a>
+</div>
+
+<nav class="pills" aria-label="Show">
+  {% for key, label in [("active", "Active"), ("verify", "To check"), ("inbox", "Inbox"), ("paused", "Paused"), ("retired", "Retired"), ("all", "All")] %}
+  <a href="{{ base }}/ideas?status={{ key }}" {% if f.status == key %}aria-current="true"{% endif %}>{{ label }}{% if key == "verify" and counts.verify %} <b>{{ counts.verify }}</b>{% endif %}{% if key == "inbox" and counts.inbox %} <b>{{ counts.inbox }}</b>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" action="{{ base }}/ideas" class="filters">
+  <input type="hidden" name="status" value="{{ f.status }}">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Search" aria-label="Search">
+  <select name="town" aria-label="Town">
+    <option value="">Any town</option>
+    {% for t in towns %}<option {% if f.town == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+  </select>
+  <select name="role" aria-label="Role">
+    <option value="">Anyone</option>
+    {% for key, label in ROLES.items() %}<option value="{{ key }}" {% if f.role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="cost" aria-label="Cost">
+    {% for key, label in [("", "Any cost"), ("free", "Free"), ("cheap", "Cheap"), ("paid", "Costs more"), ("unknown", "Price unknown")] %}<option value="{{ key }}" {% if f.cost == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="month" aria-label="Season">
+    <option value="0">Any month</option>
+    {% for name in ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] %}<option value="{{ loop.index }}" {% if f.month == loop.index %}selected{% endif %}>Open in {{ name }}</option>{% endfor %}
+  </select>
+  <select name="visited" aria-label="Visited">
+    {% for key, label in [("", "Visited or not"), ("yes", "Visited"), ("no", "Never visited")] %}<option value="{{ key }}" {% if f.visited == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn small ghost">Filter</button>
+</form>
+
+{% if f.status == "inbox" %}<p class="fine">Found by discovery or filed by Claude. Nothing here is ever proposed until you approve it.</p>{% endif %}
+{% if f.status == "verify" %}<p class="fine">Never verified, or not verified in six months. Check hours and prices, then stamp as verified.</p>{% endif %}
+
+<ul class="ideas">
+  {% for i in ideas %}
+  <li>
+    <a href="{{ base }}/ideas/{{ i.id }}">
+      <span class="name">{{ i.name }}{% if i.favorite %} <span class="star" title="Favorite">★</span>{% endif %}</span>
+      <span class="meta">
+        {{ i.town or "No town yet" }} · {{ ROLES[i.role] }}{% if i.category %} · {{ i.category }}{% endif %} · {{ i.setting }}
+      </span>
+      <span class="meta">
+        <b class="cost {{ 'unknown' if i.cost is none }}">{{ "Price not known" if i.cost is none else i.cost|money }}</b>
+        {% if i.last_visit %}· last visit {{ i.last_visit|day("short") }}{% else %}· never visited{% endif %}
+        {% if i.equipment %}· needs {{ i.equipment }}{% endif %}
+      </span>
+      <span class="flags">
+        {% if i.status != "active" %}<em class="tag">{{ i.status }}</em>{% endif %}
+        {% if i.needs_check %}<em class="tag warn">check hours and price</em>{% endif %}
+        {% if i.drive_minutes is none %}<em class="tag warn">no drive time</em>{% endif %}
+      </span>
+    </a>
+  </li>
+  {% else %}
+  <li class="empty">Nothing matches.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

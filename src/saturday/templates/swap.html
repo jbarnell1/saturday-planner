@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Swap a stop · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ base }}/plan?date={{ plan.date }}">Back to {{ plan.day|day("short") }}</a></p>
+<h1>Swap {{ stop.name }}</h1>
+<p class="lede">Each of these keeps the plan inside every house rule. Times and costs are worked out again.</p>
+{% if rows %}
+<ul class="choices">
+  {% for row in rows %}
+  <li class="card">
+    <div>
+      <strong>{{ row.name }}</strong>
+      <span class="sub">{{ row.town }} · {{ row.cost|money }}{% if row.covered_by %} with the {{ row.covered_by }}{% endif %}</span>
+      <span class="sub">Plan total {{ row.total|money }}, leave {{ row.leave|clock }}, home {{ row.home|clock }}</span>
+      {% if row.reason %}<span class="sub">{{ row.reason }}</span>{% endif %}
+    </div>
+    <form method="post" action="{{ base }}/plan/{{ plan.id }}/swap">
+      <input type="hidden" name="index" value="{{ index }}">
+      <input type="hidden" name="idea_id" value="{{ row.idea_id }}">
+      <button class="btn small">Use this</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<article class="card quiet"><h2>Nothing else fits</h2><p>No other place can take this slot and keep the plan inside the rules. Try a re-roll.</p></article>
+{% endif %}
+{% endblock %}

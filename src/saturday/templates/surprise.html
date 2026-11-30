@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Surprise me · Saturday Planner{% endblock %}
+{% block body_class %}surprise{% endblock %}
+{% block content %}
+<p class="eyebrow">Surprise me</p>
+{% if result %}
+<h1>{{ result.stop.name }}</h1>
+<article class="card pick">
+  <p class="why">{{ result.reason }}</p>
+  <dl class="facts">
+    <div><dt>Leave</dt><dd>{{ result.draft.leave|clock }}</dd></div>
+    <div><dt>Home</dt><dd>{{ result.draft.home|clock }}</dd></div>
+    <div><dt>Cost</dt><dd>{{ result.draft.cost|money }}</dd></div>
+  </dl>
+  <p class="sub">
+    <a href="{{ maps_url(result.idea) }}" target="_blank" rel="noopener">{{ result.idea.address or result.idea.town }}</a>
+    {% if result.stop.covered_by %}· with the {{ result.stop.covered_by }}{% endif %}
+    {% if result.stop.hours_assumed %}· <span class="warn-text">hours not checked</span>{% endif %}
+  </p>
+  {% if result.idea.url %}<p class="sub"><a href="{{ result.idea.url }}" target="_blank" rel="noopener">Their site</a></p>{% endif %}
+  <div class="actions">
+    <form method="post" action="{{ base }}/surprise/{{ result.event_id }}/accepted"><button class="btn">Let's go</button></form>
+    <form method="post" action="{{ base }}/surprise" data-busy="Thinking…">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <input type="hidden" name="exclude" value="{{ exclude }}">
+      <input type="hidden" name="skip_event" value="{{ result.event_id }}">
+      <button class="btn ghost">Another</button>
+    </form>
+  </div>
+  <p class="fine">{{ "Picked by Claude from what is open and in budget." if result.used else "Picked by the rules engine from what is open and in budget." }}</p>
+</article>
+{% elif asked %}
+<h1>Nothing fits right now</h1>
+<article class="card quiet"><p>Nothing in the idea bank is open, close to home and inside the budget for {{ "tonight" if mode == "tonight" else "the next few hours" }}.</p></article>
+{% else %}
+<h1>One idea, no planning</h1>
+<p class="lede">For right now or for tonight. Close to home, open and inside the budget.</p>
+{% endif %}
+<div class="actions two launch">
+  <form method="post" action="{{ base }}/surprise" data-busy="Thinking…"><input type="hidden" name="mode" value="now"><button class="btn {{ 'ghost' if result }}">Right now</button></form>
+  <form method="post" action="{{ base }}/surprise" data-busy="Thinking…"><input type="hidden" name="mode" value="tonight"><button class="btn ghost">Tonight</button></form>
+</div>
+{% endblock %}

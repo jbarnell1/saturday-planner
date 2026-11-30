@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Plan {{ day|day("short") }} · Saturday Planner{% endblock %}
+{% block body_class %}planning{% endblock %}
+{% block content %}
+<p class="eyebrow">Planning{% if holiday %} · {{ holiday }}{% endif %}</p>
+<h1>{{ day|day }}</h1>
+
+{% set status = current.status if current else ("proposed" if options else "none") %}
+{% if status != "skipped" %}
+<ol class="steps" aria-label="Where this plan stands">
+  {% set reached = {"none": -1, "proposed": 0, "decided": 1, "discussed": 2, "done": 3}[status] %}
+  {% for key, label in STATUS_STEPS %}
+  <li class="{{ 'done' if loop.index0 < reached else ('now' if loop.index0 == reached else '') }}">{{ label }}</li>
+  {% endfor %}
+</ol>
+{% endif %}
+
+{% if undecided %}
+<div class="notice warn" role="alert">
+  <strong>Not decided yet.</strong> It is past Thursday noon. Pick an option and talk it over by {{ discuss_by.strftime("%A evening") if discuss_by else "this evening" }}.
+</div>
+{% endif %}
+{% for b in blackouts %}
+<div class="notice">
+  <strong>{{ EFFECTS[b.effect] }}</strong>{% if b.reason %}: {{ b.reason }}{% endif %}
+</div>
+{% endfor %}
+{% if source_note and (options or current) %}
+<div class="notice {{ 'plain' if (options and options[0].source == 'claude') or (current and current.source == 'claude') else 'engine' }}">
+  {% if (options and options[0].source == "claude") or (current and current.source == "claude") %}<strong>Claude:</strong>{% endif %}
+  {{ source_note }}
+</div>
+{% endif %}
+{% for note in engine_notes %}
+<p class="fine note-line">{{ note }}</p>
+{% endfor %}
+
+{{ m.meters(c) }}
+
+{# ------------------------------------------------------------------ a settled plan #}
+{% if current and current.status == "skipped" %}
+<article class="card quiet">
+  <h2>Skipped</h2>
+  <p>No outing on {{ day|day("short") }}.</p>
+  {% if editable and not past %}
+  <form method="post" action="{{ base }}/plan/unskip"><input type="hidden" name="date" value="{{ day }}"><button class="btn ghost">Plan it after all</button></form>
+  {% endif %}
+</article>
+{% elif current %}
+<article class="card plan settled" id="plan">
+  <header>
+    <div class="tags">{{ m.tags(current) }}</div>
+    <div class="total"><strong>{{ (current.actual_cost if current.actual_cost is not none else current.est_cost)|money }}</strong><span>{{ "spent" if current.actual_cost is not none else "estimated" }}</span></div>
+  </header>
+  {% if current.weather_flag %}
+  <div class="notice warn">
+    <strong>Weather flag.</strong> {{ current.weather_flag }}.
+    {% if current.backup and editable %}
+    <form method="post" action="{{ base }}/plan/{{ current.id }}/backup">
+      <button class="btn small">Switch to the backup: {{ current.backup.stops|map(attribute="name")|join(" + ") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {{ m.timeline(current, base, swap=editable and current.status == "decided", confirm=editable and current.status == "decided") }}
+  {{ m.weather(current) }}
+  {{ m.packing(current) }}
+  {% if current.reasons %}
+  <ul class="reasons">{% for r in current.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if editable %}
+  <footer class="plan-actions">
+    {% if current.status == "decided" %}
+      {% if current.waiting %}
+      <p class="fine">Confirm each stop's hours for this date, then talk it over in person.</p>
+      <button class="btn" disabled>Discussed</button>
+      {% else %}
+      <p class="fine">Talk it over in person, then tap Discussed. Only then does it show on the household page.</p>
+      <form method="post" action="{{ base }}/plan/{{ current.id }}/discuss"><button class="btn">Discussed</button></form>
+      {% endif %}
+      <form method="post" action="{{ base }}/plan/{{ current.id }}/reopen"><button class="btn ghost">Reopen</button></form>
+    {% elif current.status == "discussed" %}
+      {% if past or day == today %}
+      <a class="btn" href="{{ base }}/wrapup/{{ current.id }}">Wrap up: spend and ratings</a>
+      {% else %}
+      <p class="fine">Discussed{% if current.discussed_at %} on {{ current.discussed_at[:10]|day("short") }}{% endif %}. It is on the household page.</p>
+      {% endif %}
+      <form method="post" action="{{ base }}/plan/{{ current.id }}/reopen"><button class="btn ghost">Reopen</button></form>
+    {% elif current.status == "done" %}
+      <p class="fine">
+        Done.
+        {% if current.rating_kids %}Kids {{ current.rating_kids }} of 3.{% endif %}
+        {% if current.rating_adults %}Adults {{ current.rating_adults }} of 3.{% endif %}
+        {% if current.repeat is not none %}{{ "Would repeat." if current.repeat else "Would not repeat." }}{% endif %}
+        {% if current.wrap_note %}“{{ current.wrap_note }}”{% endif %}
+      </p>
+      <a class="btn ghost" href="{{ base }}/wrapup/{{ current.id }}">Edit the wrap-up</a>
+    {% endif %}
+  </footer>
+  {% endif %}
+</article>
+
+{# ------------------------------------------------------------------ options on the table #}
+{% elif options %}
+<section class="options" aria-label="Options">
+  {% for plan in options %}
+  <article class="card plan option">
+    <header>
+      <div class="tags">{{ m.tags(plan) }}</div>
+      <div class="total"><strong>{{ plan.est_cost|money }}</strong><span>home {{ plan.home|clock }}</span></div>
+    </header>
+    <h2>{{ plan.stops|selectattr("idea_id")|map(attribute="name")|join(" + ") }}</h2>
+    {% for flag in plan.flags %}<p class="flag">{{ flag }}</p>{% endfor %}
+    {{ m.timeline(plan, base, swap=editable) }}
+    {{ m.weather(plan) }}
+    <ul class="reasons">{% for r in plan.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+    {{ m.packing(plan) }}
+    {% if plan.backup %}
+    <details class="backup">
+      <summary>Indoor backup: {{ plan.backup.stops|map(attribute="name")|join(" + ") }}</summary>
+      <p class="fine">{{ plan.backup.est_cost|money }}, leave {{ plan.backup.leave|clock }}, home {{ plan.backup.home|clock }}. One tap away if the forecast turns.</p>
+      {% if editable %}<form method="post" action="{{ base }}/plan/{{ plan.id }}/backup"><button class="btn small ghost">Use the backup instead</button></form>{% endif %}
+    </details>
+    {% endif %}
+    {% if editable %}
+    <footer class="plan-actions">
+      <form method="post" action="{{ base }}/plan/{{ plan.id }}/decide"><button class="btn">Approve this one</button></form>
+      <form method="post" action="{{ base }}/plan/{{ plan.id }}/reroll" data-busy="Finding another…"><button class="btn ghost">Re-roll</button></form>
+      <details class="turn-down">
+        <summary class="btn ghost">Not this one</summary>
+        <form method="post" action="{{ base }}/plan/{{ plan.id }}/turn-down" class="reasons-form">
+          <p class="fine">One tap on why. It is how the planner learns.</p>
+          {% for key, label in REASONS.items() %}<button name="reason" value="{{ key }}" class="chip">{{ label }}</button>{% endfor %}
+        </form>
+      </details>
+    </footer>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% if editable %}
+<form method="post" action="{{ base }}/plan/skip" class="skip">
+  <input type="hidden" name="date" value="{{ day }}">
+  <button class="link">Skip this date: no outing</button>
+</form>
+{% endif %}
+
+{# ------------------------------------------------------------------ nothing yet #}
+{% else %}
+<article class="card quiet">
+  {% if past %}
+  <h2>Nothing was planned</h2>
+  {% else %}
+  <h2>No options yet</h2>
+  <p>{% if is_saturday %}They are built on Wednesday at 6:00 AM. You can build them now.{% else %}Pick a window and build a plan for this date.{% endif %}</p>
+  {% if editable %}
+  <form method="post" action="{{ base }}/plan/generate" data-busy="Building options…" class="stack">
+    <input type="hidden" name="date" value="{{ day }}">
+    {% if not is_saturday %}
+    <label>Window
+      <select name="window">
+        {% for key, label in WINDOWS.items() if key != "saturday" %}<option value="{{ key }}" {% if key == "evening" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <button class="btn">Build options</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</article>
+{% endif %}
+
+{# ------------------------------------------------------------------ chat #}
+{% if can_chat and not past %}
+<section class="card chat" id="chat">
+  <h2>Talk it over with Claude</h2>
+  {% if not claude_ok %}<p class="fine">Claude is not available: {{ claude_why }}. “Remember …” still saves a pinned note.</p>{% endif %}
+  <div class="thread" data-thread>
+    {% for msg in messages %}
+    <p class="msg {{ msg.role }}">{{ msg.text }}</p>
+    {% else %}
+    <p class="fine empty">Try “cheaper”, “keep it close, we are worn out”, “we have a party at 2:00” or “somewhere we have never been”. What you say applies to this plan only, unless you say to remember it.</p>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ base }}/plan/chat" data-chat>
+    <input type="hidden" name="date" value="{{ day }}">
+    <input name="text" autocomplete="off" required maxlength="2000" placeholder="Say what this week needs" aria-label="Message">
+    <button class="btn">Send</button>
+  </form>
+</section>
+{% endif %}
+
+{# ------------------------------------------------------------------ the weeks ahead #}
+<h2 class="section">Eight weeks ahead</h2>
+<ul class="list weeks">
+  {% for week in weeks %}
+  <li {% if week.date == day %}class="here"{% endif %}>
+    <a href="{{ base }}/plan?date={{ week.date }}">
+      <span class="when">{{ week.date.strftime("%b") }} {{ week.date.day }}</span>
+      <span>
+        {% if week.plan and week.plan.status == "skipped" %}<span class="muted">Skipped</span>
+        {% elif week.plan %}{{ week.summary }}
+        {% elif week.options %}<span class="muted">{{ week.options }} options waiting</span>
+        {% else %}<span class="muted">Open</span>{% endif %}
+        <small>
+          {% if week.plan and week.plan.status != "skipped" %}{{ week.plan.status|capitalize }}{% endif %}
+          {% if week.holiday %} {{ week.holiday }} weekend{% endif %}
+          {% for b in week.blackouts %} · {{ EFFECTS[b.effect] }}{% if b.reason %} ({{ b.reason }}){% endif %}{% endfor %}
+        </small>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+
+{% if editable %}
+<h2 class="section">Plan a day</h2>
+<form method="get" action="{{ base }}/plan" class="card inline-form">
+  <label>Any other date
+    <input type="date" name="date" min="{{ today }}" required>
+  </label>
+  <button class="btn ghost">Open</button>
+</form>
+{% if others %}
+<ul class="list">
+  {% for item in others %}
+  <li><a href="{{ base }}/plan?date={{ item.date }}"><span class="when">{{ item.date|day("short") }}</span>
+    <span>{% if item.plan %}{{ item.plan.stops|map(attribute="name")|join(" + ") }}<small>{{ item.plan.status|capitalize }}</small>{% else %}<span class="muted">{{ item.options }} options waiting</span>{% endif %}</span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endif %}
+{% endblock %}

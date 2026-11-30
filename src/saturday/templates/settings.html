@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Settings · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow">Settings</p>
+<h1>House rules and upkeep</h1>
+
+{% for w in warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
+{% if to_verify %}<a class="row-link" href="{{ base }}/ideas?status=verify"><span>{{ to_verify }} ideas need checking</span><b>Hours and prices</b></a>{% endif %}
+
+<section class="card" id="api">
+  <h2>Claude this month</h2>
+  <div class="meter wide">
+    <strong>${{ "%.2f"|format(spend) }} <small>of ${{ "%.2f"|format(cap) }}</small></strong>
+    <span class="bar"><i style="width: {{ [(spend / cap * 100) if cap else 100, 100]|min|round|int }}%"></i></span>
+    <span class="fine">
+      {% if not key_set %}No API key is set, so the rules engine plans alone.
+      {% elif not claude_ok %}Claude is paused: {{ claude_why }}. The rules engine plans alone.
+      {% else %}At the cap no further API calls are made.{% endif %}
+    </span>
+  </div>
+  {% if usage %}
+  <table>
+    <thead><tr><th>Job</th><th>Calls</th><th>Tokens in</th><th>Out</th><th>Cost</th></tr></thead>
+    <tbody>
+      {% for u in usage %}
+      <tr>
+        <th>{{ u.job|replace("_", " ")|capitalize }}<small>{{ u.model }}{% if u.searches %} · {{ u.searches }} searches{% endif %}</small></th>
+        <td>{{ u.calls }}</td>
+        <td>{{ "{:,}".format(u.input_tokens + u.cache_read + u.cache_write) }}<small>{{ "{:,}".format(u.cache_read) }} cached</small></td>
+        <td>{{ "{:,}".format(u.output_tokens) }}</td>
+        <td>${{ "%.2f"|format(u.cost) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+{% for group in groups %}
+<details class="card group" id="{{ group }}" {% if loop.first %}open{% endif %}>
+  <summary><h2>{{ group }}</h2>{% set n = specs|selectattr("group", "equalto", group)|selectattr("key", "in", changed)|list|length %}{% if n %}<span class="fine">{{ n }} changed</span>{% endif %}</summary>
+  <form method="post" action="{{ base }}/settings/rules" class="stack rules">
+    <input type="hidden" name="group" value="{{ group }}">
+    {% for s in specs if s.group == group %}
+    {% set v = values[s.key] %}
+    {% if s.kind == "bool" %}
+    <label class="tick"><input type="checkbox" name="{{ s.key }}" value="1" {% if v %}checked{% endif %}><span>{{ s.label }}{% if s.help %}<small>{{ s.help }}</small>{% endif %}</span></label>
+    {% else %}
+    <label>{{ s.label }}
+      {% if s.kind == "money" %}<span class="money-input"><span>$</span><input name="{{ s.key }}" type="number" min="0" step="0.01" value="{{ v }}"></span>
+      {% elif s.kind in ("int", "float") %}<input name="{{ s.key }}" type="number" min="0" step="{{ '1' if s.kind == 'int' else '0.01' }}" value="{{ v }}">
+      {% elif s.kind == "time" %}<input name="{{ s.key }}" type="time" value="{{ v }}">
+      {% elif s.kind == "list" %}<input name="{{ s.key }}" value="{{ v|join(', ') }}">
+      {% elif s.kind == "json" %}<textarea name="{{ s.key }}" rows="3" spellcheck="false">{{ v|tojson }}</textarea>
+      {% else %}<input name="{{ s.key }}" value="{{ v }}">{% endif %}
+      {% if s.help %}<small>{{ s.help }}</small>{% endif %}
+      {% if s.key in changed %}<small class="changed">Default: {{ s.default|join(", ") if s.kind == "list" else s.default }}</small>{% endif %}
+    </label>
+    {% endif %}
+    {% endfor %}
+    <button class="btn small">Save {{ group|lower }}</button>
+  </form>
+</details>
+{% endfor %}
+
+<section class="card" id="blackouts">
+  <h2>Blackout dates</h2>
+  <p class="fine">A trip, a birthday party, a wedding. A month with any blackout date gets one nap-stretch day, not two.</p>
+  <ul class="list">
+    {% for b in blackouts %}
+    <li><span class="when">{{ b.date|day("short") }}</span><span>{{ EFFECTS[b.effect] }}<small>{{ b.reason }}</small></span>
+      <form method="post" action="{{ base }}/settings/blackout"><input type="hidden" name="delete" value="{{ b.id }}"><button class="mini danger">Remove</button></form></li>
+    {% else %}<li class="muted">None coming up.</li>{% endfor %}
+  </ul>
+  <form method="post" action="{{ base }}/settings/blackout" class="grid-form">
+    <label>Date<input type="date" name="date" required min="{{ today }}"></label>
+    <label>Effect<select name="effect">{% for key, label in EFFECTS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Reason<input name="reason" placeholder="Birthday party at 2:00"></label>
+    <button class="btn small">Add</button>
+  </form>
+</section>
+
+<section class="card" id="passes">
+  <h2>Memberships and passes</h2>
+  {% for p in passes %}
+  <details class="sub-card">
+    <summary>
+      <strong>{{ p.name }}</strong>
+      <span class="fine">{{ "Held" if p.held else "Not bought yet" }}{% if p.expiry_date %} · expires {{ p.expiry_date|day("short") }}{% else %} · no expiry date set{% endif %}</span>
+    </summary>
+    <ul class="list">
+      {% for c in coverage if c.pass_id == p.id %}
+      <li><span class="when">{{ {"free": "Free", "half": "Half", "price": "Price"}[c.coverage] }}</span>
+        <span>{{ c.idea_name }}<small>{% if c.visits_allowed is not none %}{{ c.used }} of {{ c.visits_allowed }} visits used, {{ c.left }} left{% else %}{{ c.used }} visits, unlimited{% endif %}</small></span>
+        <form method="post" action="{{ base }}/settings/cover"><input type="hidden" name="delete" value="{{ c.id }}"><button class="mini danger">Remove</button></form></li>
+      {% else %}<li class="muted">Covers nothing yet.</li>{% endfor %}
+    </ul>
+    <form method="post" action="{{ base }}/settings/cover" class="grid-form">
+      <input type="hidden" name="pass_id" value="{{ p.id }}">
+      <label>Covers<select name="idea_id">{% for i in ideas %}<option value="{{ i.id }}">{{ i.name }}</option>{% endfor %}</select></label>
+      <label>How<select name="coverage"><option value="free">Free</option><option value="half">Half price</option><option value="price">Set price</option></select></label>
+      <label>Visits allowed<input name="visits" type="number" min="1" placeholder="unlimited"></label>
+      <button class="btn small ghost">Add coverage</button>
+    </form>
+    <form method="post" action="{{ base }}/settings/pass" class="grid-form">
+      <input type="hidden" name="id" value="{{ p.id }}">
+      <label>Name<input name="name" value="{{ p.name }}" required></label>
+      <label>Kind<select name="kind"><option value="membership" {% if p.kind == "membership" %}selected{% endif %}>Membership</option><option value="pass" {% if p.kind == "pass" %}selected{% endif %}>Pass</option></select></label>
+      <label>Starts<input type="date" name="start_date" value="{{ p.start_date or '' }}"></label>
+      <label>Expires<input type="date" name="expiry_date" value="{{ p.expiry_date or '' }}"></label>
+      <label>What it cost<span class="money-input"><span>$</span><input name="cost" type="number" min="0" step="0.01" value="{{ p.cost if p.cost is not none else '' }}"></span></label>
+      <label>People covered<input name="people" value="{{ p.people }}"></label>
+      <label class="span-all">Notes<input name="notes" value="{{ p.notes }}"></label>
+      <label class="tick"><input type="checkbox" name="held" value="1" {% if p.held %}checked{% endif %}><span>We hold this now</span></label>
+      <button class="btn small">Save</button>
+      <button class="mini danger" name="delete" value="1">Delete this pass</button>
+    </form>
+  </details>
+  {% endfor %}
+  <details class="sub-card">
+    <summary><strong>Add a membership or pass</strong></summary>
+    <form method="post" action="{{ base }}/settings/pass" class="grid-form">
+      <label>Name<input name="name" required></label>
+      <label>Kind<select name="kind"><option value="membership">Membership</option><option value="pass">Pass</option></select></label>
+      <label>Starts<input type="date" name="start_date"></label>
+      <label>Expires<input type="date" name="expiry_date"></label>
+      <label>What it cost<span class="money-input"><span>$</span><input name="cost" type="number" min="0" step="0.01"></span></label>
+      <label class="tick"><input type="checkbox" name="held" value="1" checked><span>We hold this now</span></label>
+      <button class="btn small">Add</button>
+    </form>
+  </details>
+</section>
+
+<section class="card" id="equipment">
+  <h2>Equipment</h2>
+  <p class="fine">Bikes and kayaks open up free outings. An idea that needs one is never proposed outside its season and weather limits.</p>
+  {% for g in equipment %}
+  <details class="sub-card">
+    <summary><strong>{{ g.name }}</strong><span class="fine">{{ "Owned" if g.owned else "Not owned" }} · {{ "travels out of town" if g.travels else "home town only for now" }}</span></summary>
+    <form method="post" action="{{ base }}/settings/equipment/{{ g.id }}" class="stack">
+      <fieldset class="months">
+        <legend>Months usable</legend>
+        {% set open = g.months.split(",") %}
+        {% for name in ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] %}
+        <label><input type="checkbox" name="months" value="{{ loop.index }}" {% if loop.index|string in open %}checked{% endif %}><span>{{ name }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="grid-2">
+        <label>Feels-like of at least, °F<input name="min_feels_like" type="number" value="{{ g.min_feels_like if g.min_feels_like is not none else '' }}"></label>
+        <label>Wind under, mph<input name="max_wind" type="number" value="{{ g.max_wind if g.max_wind is not none else '' }}"></label>
+      </div>
+      <label class="tick"><input type="checkbox" name="dry" value="1" {% if g.dry %}checked{% endif %}><span>Needs a dry day</span></label>
+      <label class="tick"><input type="checkbox" name="no_storms" value="1" {% if g.no_storms %}checked{% endif %}><span>No storms in the forecast</span></label>
+      <label class="tick"><input type="checkbox" name="travels" value="1" {% if g.travels %}checked{% endif %}><span>It can travel out of town<small>Until this is ticked, ideas that need it outside the home town stay off the table.</small></span></label>
+      <label class="tick"><input type="checkbox" name="owned" value="1" {% if g.owned %}checked{% endif %}><span>We own it</span></label>
+      <label>Packing list<input name="packing" value="{{ g.packing|join(', ') }}"></label>
+      <label>Notes<input name="notes" value="{{ g.notes }}"></label>
+      <button class="btn small">Save</button>
+    </form>
+  </details>
+  {% else %}<p class="muted">None listed.</p>{% endfor %}
+</section>
+
+<section class="card" id="people">
+  <h2>People</h2>
+  <p class="fine">Each adult signs in, so requests and feedback are tied to a person. The planner plans and approves; the household role sees the discussed plan, Surprise me and quick add.</p>
+  <ul class="list">
+    {% for p in people %}
+    <li><span class="when">{{ p.role|capitalize }}</span><span>{{ p.name }}<small>{{ p.identity or "no sign-in yet" }}</small></span>
+      {% if p.id != user.id %}<form method="post" action="{{ base }}/settings/person"><input type="hidden" name="name" value="{{ p.name }}"><input type="hidden" name="delete" value="{{ p.id }}"><button class="mini danger">Remove</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="{{ base }}/settings/person" class="grid-form">
+    <label>First name<input name="name" required></label>
+    <label>{{ "Tailscale sign-in (email)" if auth_mode == "tailscale" else "Sign-in name" }}<input name="identity" autocapitalize="none" required></label>
+    <label>Role<select name="role"><option value="household">Household</option><option value="planner">Planner</option></select></label>
+    {% if auth_mode == "local" %}<label>Password<input name="password" type="password" minlength="8" autocomplete="new-password"></label>{% endif %}
+    <button class="btn small">Add or update</button>
+  </form>
+</section>
+
+<details class="card group" id="towns">
+  <summary><h2>Towns and drive times</h2><span class="fine">{{ towns|length }} towns</span></summary>
+  <p class="fine">Drive minutes are one way from home. Coordinates are only used to fetch a forecast.</p>
+  {% for t in towns %}
+  <form method="post" action="{{ base }}/settings/town" class="grid-form tight">
+    <input type="hidden" name="name" value="{{ t.name }}">
+    <strong class="span-all">{{ t.name }}</strong>
+    <label>Region<input name="region" value="{{ t.region }}"></label>
+    <label>Drive<input name="drive" type="number" min="0" value="{{ t.drive if t.drive is not none else '' }}"></label>
+    <label>Lat<input name="lat" value="{{ t.lat if t.lat is not none else '' }}" inputmode="decimal"></label>
+    <label>Lon<input name="lon" value="{{ t.lon if t.lon is not none else '' }}" inputmode="decimal"></label>
+    <button class="mini">Save</button>
+  </form>
+  {% endfor %}
+</details>
+
+<section class="card" id="feed">
+  <h2>Calendar feed</h2>
+  <p class="fine">Subscribe the family calendar to this address. It lists discussed plans only.</p>
+  <input readonly value="{{ feed }}" onfocus="this.select()" aria-label="Calendar feed address">
+</section>
+
+<section class="card" id="jobs">
+  <h2>What runs by itself</h2>
+  <p class="fine">{{ "Nudges are pushed through ntfy." if ntfy else "No push service is set (SAT_NTFY_URL), so nudges stay in the app." }}</p>
+  <ul class="list">
+    {% for job, spec in schedule.items() %}
+    <li><span class="when">{{ values[spec[0]] }}</span><span>{{ job|replace("_", " ")|capitalize }}</span>
+      <form method="post" action="{{ base }}/settings/run/{{ job }}" data-busy="Running…"><button class="mini">Run now</button></form></li>
+    {% endfor %}
+  </ul>
+  {% if runs %}
+  <details class="stat"><summary>Recent runs</summary>
+    <table><tbody>
+      {% for r in runs %}<tr><th>{{ r.job|replace("_", " ") }}<small>{{ r.slot }}</small></th><td>{{ r.status }}</td><td>{{ r.detail }}</td></tr>{% endfor %}
+    </tbody></table>
+  </details>
+  {% endif %}
+  {% if notifications %}
+  <details class="stat"><summary>Recent nudges</summary>
+    <table><tbody>
+      {% for n in notifications %}<tr><th>{{ n.title }}<small>{{ n.at[:16]|replace("T", " ") }}</small></th><td>{{ n.body }}</td></tr>{% endfor %}
+    </tbody></table>
+  </details>
+  {% endif %}
+</section>
+<p class="fine center">Saturday Planner {{ version }}</p>
+{% endblock %}

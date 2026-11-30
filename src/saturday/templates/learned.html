@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}What I've learned · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow">Learning</p>
+<h1>What I've learned</h1>
+<p class="lede">Notes may reorder choices. They never loosen the budget, the nap window or the adult-stop rule. A note counts once {{ min_evidence }} events support it.</p>
+
+<ul class="notes">
+  {% for n in notes %}
+  <li class="card note {{ n.status }}">
+    <div class="note-head">
+      <span class="tag {{ n.status }}">{{ n.status|capitalize }}</span>
+      <span class="fine">{{ n.evidence_count }} event{{ "" if n.evidence_count == 1 else "s" }}{% if n.first_seen %} · {{ n.first_seen|day("short") }}{% if n.last_seen and n.last_seen != n.first_seen %} to {{ n.last_seen|day("short") }}{% endif %}{% endif %} · last edited by {{ {"claude": "Claude", "reflection": "the reflection job"}.get(n.edited_by, n.edited_by or "nobody") }}</span>
+    </div>
+    <p class="note-text">{{ n.text }}</p>
+    {% if n.status == "tentative" %}<p class="fine">Tentative: it does not affect ranking until {{ min_evidence }} events support it.</p>{% endif %}
+    <div class="note-actions">
+      <details>
+        <summary class="mini">Edit</summary>
+        <form method="post" action="{{ base }}/learned/{{ n.id }}/edit" class="stack">
+          <textarea name="text" rows="2" required maxlength="400">{{ n.text }}</textarea>
+          <button class="btn small">Save</button>
+        </form>
+      </details>
+      <form method="post" action="{{ base }}/learned/{{ n.id }}/{{ 'unpin' if n.status == 'pinned' else 'pin' }}"><button class="mini">{{ "Unpin" if n.status == "pinned" else "Pin" }}</button></form>
+      <form method="post" action="{{ base }}/learned/{{ n.id }}/delete"><button class="mini danger">Delete</button></form>
+    </div>
+  </li>
+  {% else %}
+  <li class="card quiet"><h2>Nothing yet</h2><p>Notes appear as options are accepted, turned down and rated. Say “remember …” in the planning chat, or pin one below.</p></li>
+  {% endfor %}
+</ul>
+
+<form method="post" action="{{ base }}/learned/add" class="card inline-form">
+  <label>Pin a note yourself<input name="text" required maxlength="400" placeholder="We like a short drive after a work trip"></label>
+  <button class="btn small">Pin</button>
+</form>
+
+<h2 class="section">Changelog</h2>
+<ul class="list changes">
+  {% for c in changes %}
+  <li>
+    <span class="when">{{ c.at[:10]|day("short") }}</span>
+    <span>
+      {{ {"claude": "Claude", "reflection": "Reflection"}.get(c.who, c.who) }} · {{ c.action }}
+      <small>{{ (c.after.text if c.after else (c.before.text if c.before else "")) }}</small>
+    </span>
+    {% if not c.undone %}
+    <form method="post" action="{{ base }}/learned-undo/{{ c.id }}"><button class="mini">Undo</button></form>
+    {% endif %}
+  </li>
+  {% else %}
+  <li class="muted">No changes yet.</li>
+  {% endfor %}
+</ul>
+
+<h2 class="section">The figures behind it</h2>
+<p class="fine">Counted in code from the proposal log. Claude reads these; it never works them out.</p>
+{% if reasons %}
+<div class="chips-row">{% for key, n in reasons.items() %}<span class="chip static">{{ REASONS.get(key, key) }} <b>{{ n }}</b></span>{% endfor %}</div>
+{% endif %}
+{% for dimension, rows in stats.items() %}
+{% if rows %}
+<details class="stat">
+  <summary>By {{ dimension|replace("_", " ") }}</summary>
+  <table>
+    <thead><tr><th></th><th>Shown</th><th>Accepted</th><th>Rate</th><th>Rating</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr><th>{{ r.value }}</th><td>{{ r.shown }}</td><td>{{ r.accepted }}</td><td>{{ (r.rate * 100)|round|int }}%</td><td>{{ r.avg_rating if r.avg_rating is not none else "" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}
+{% endfor %}
+{% endblock %}

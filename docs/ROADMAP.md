@@ -1,0 +1,35 @@
+# Status and roadmap
+
+## Works today (0.1.0)
+
+Everything in the build spec's ten steps: the rules engine, plan states, the pages, Claude's
+tools and jobs, learning, the schedule, nudges, the calendar feed, the usage cap and discovery.
+See [ACCEPTANCE.md](ACCEPTANCE.md) for the checks behind that sentence.
+
+It is used by one household. Expect rough edges, and tell me about them.
+
+## Known limits
+
+- **United States forecasts only.** The forecast comes from api.weather.gov. Outside the US, set
+  `SAT_FORECAST=off`: plans still work, outdoor ideas are just not checked against the weather.
+- **Drive times are numbers you enter.** There is no routing service. Travel between two stops
+  in different towns is estimated from the difference in their drive times from home.
+- **One household per install.** There is no notion of several families.
+- **The Claude jobs are tested against a stand-in client.** The first weeks on the real API are
+  the real test. The engine-only path is the fallback if anything is off.
+- **Sign-in is simple.** Local accounts have no rate limiting and no password reset page (the
+  planner sets a new password under Settings, People).
+
+## Next
+
+- Dated events from RSS and ICS feeds, filed in the review inbox (the spec's phase 2).
+- A weekly view of what the verification queue wants checked before Saturday.
+- Swap-day dates for reciprocal memberships entered in the app, not only in the seed.
+- A one-tap "we went somewhere else" wrap-up, so unplanned outings still feed the budget and
+  the no-repeat rule.
+
+## Not planned
+
+- Bookings or ticket purchases. The planner proposes; people buy.
+- A map view or live routing.
+- Public sign-up or hosting for other households.

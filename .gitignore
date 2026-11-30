@@ -1,0 +1,22 @@
+# Secrets and local config
+.env
+*.env
+!.env.example
+
+# The household's own seed (real towns, names, memberships). Never committed: see docs/SEED.md.
+household/
+*.local.yaml
+deploy/stack/deploy.local.sh
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local data and tools
+data/
+tools/
+.claude/settings.local.json
+seed/

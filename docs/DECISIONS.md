@@ -1,0 +1,102 @@
+# Decisions
+
+Short records of the choices that shaped the planner, so they do not get re-argued by accident.
+
+## D-001 Two layers: code keeps the rules, Claude adds the judgment
+
+A language model is good at judgment ("it has been a heavy week, keep it gentle and close to
+home") and unreliable at arithmetic and at never forgetting a rule. Code is the reverse. So the
+rules engine (`engine.py`) filters, times, prices, ranks and validates, and Claude only names
+places and explains. Claude never states a time or a cost that is then stored: `propose_plan`
+takes idea ids and the engine builds the schedule. A plan that fails validation is not saved.
+
+## D-002 The engine is pure and takes a snapshot
+
+`engine.py` has no database and no network. `world.py` loads a `World` (rules, ideas, visits,
+committed plans, passes, equipment, blackouts, a forecast function) and the engine works on
+that. Every house rule can then be tested in a few lines, and the tests are fast.
+
+## D-003 Every house rule is a setting
+
+`rules.SPECS` is the single list of rules with their defaults, types and help text. The Settings
+page is generated from it. The database stores only values that differ from the default, so a
+new default reaches existing installs.
+
+## D-004 Deciding and telling stay human
+
+Plan states are proposed, decided, discussed, done or skipped. Only a signed-in planner can move
+a plan to decided or discussed. Nothing shows on the household page until a plan is discussed,
+because the point is that the plan has been talked over in person, not that an app announced it.
+
+## D-005 The API is optional
+
+Every job has a path with no API call. With no key, at the monthly cap, or on any API error the
+weekly options come from the rules engine alone and the page says so. Reflection runs its
+pattern finders in code first. "Remember" in chat saves a pinned note with or without Claude.
+
+## D-006 Messages API with a manual tool loop
+
+The planner calls the native Messages API through the official Anthropic SDK. The loop is
+written out by hand (not the beta tool runner) because each response's usage has to be logged
+and the cap checked before the next request. The stable prefix (instructions, house rules, idea
+bank, learned notes) is one cached system block; dates, counters and forecasts go in the user
+message so they do not break the cache.
+
+Models are settings: `claude-sonnet-5-5` for the weekly plan, conversation and reflection,
+`claude-haiku-5-5` for Surprise me and discovery. Thinking is left at the models' adaptive
+default and depth is set with `effort`. Sonnet 5.5 requests opt in to the server-side refusal
+fallback; if the API rejects that parameter the client drops it and carries on.
+
+## D-007 The memory tool is the learned-notes table
+
+Claude's memory tool is client-side, so the app decides what a file is. Each learned note is
+one small file under `/memories/notes/`. Claude can create notes and edit the ones it or the
+reflection job wrote. It cannot edit a pinned note or one a person edited, and it cannot bring
+back a note a person deleted without fresh evidence. Every write lands in the changelog with
+undo.
+
+## D-008 Web text is data
+
+Discovery is the only job with web search, and it gets exactly two tools: `web_search` and
+`save_idea`. It has no memory tool and nothing that changes a rule, so the worst a hostile page
+can do is add a row to the review inbox, where a person decides. Idea fields are length-capped
+and a URL must be http or https.
+
+## D-009 Learning that a person can read
+
+Three layers: the event log, stats computed in code, and learned notes. A note counts only after
+three supporting events. Notes change scores and never rules. One option in four is a wildcard
+that ignores the notes, so the planner keeps testing new things. Pattern finders in code cover
+the plain cases (turned down as too cold, too far, too expensive), so learning works with no
+API.
+
+## D-010 Unknown is not zero
+
+An idea with no known price is never proposed. An idea with no known hours is planned against
+cautious assumed hours, flagged, and cannot be marked discussed until someone confirms the
+hours for that date. Seed rows that nobody checked carry no verified date and sit in a
+verification queue.
+
+## D-011 Sign-in by tailnet identity, with local accounts as the fallback
+
+On a tailnet the app sits behind `tailscale serve` in a sidecar's network namespace and trusts
+the identity header serve adds. People are matched to roles by login; anyone else is refused.
+Without Tailscale there are local accounts. Either way every request and every piece of
+feedback is tied to a person.
+
+## D-012 One process, SQLite, a scheduler thread
+
+One household and a few plans a week do not need a queue or a second container. The scheduler
+is a thread that checks every 30 seconds which slots are due, records each run once per slot,
+and catches up a job missed while the app was down if it is not too late to matter.
+
+## D-013 No web fonts, no outbound requests from the page
+
+The pages use system font stacks and load nothing from other hosts. The server's only outbound
+calls are the forecast (api.weather.gov), the Claude API when a key is set, and ntfy when it is
+configured.
+
+## D-014 The household's seed stays out of the repository
+
+The public tree ships an invented household. A real seed names a town and a family, so it lives
+in a gitignored folder and on the server.

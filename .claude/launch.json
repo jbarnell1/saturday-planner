@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "saturday-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "sat", "demo", "--port", "8061"],
+      "port": 8061
+    }
+  ]
+}

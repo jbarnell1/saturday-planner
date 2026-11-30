@@ -1,0 +1,55 @@
+# Saturday Planner behind its own Tailscale name, with sign-in by tailnet identity.
+#
+#   https://saturday.example.ts.net     (the name is TS_HOSTNAME; the tailnet is yours)
+#
+# The app shares the Tailscale sidecar's network namespace and listens on loopback, so
+# `tailscale serve` on :443 is the only way in. Serve adds the Tailscale-User-Login header,
+# which the app trusts (SAT_AUTH=tailscale): people are matched to the planner and household
+# roles by their tailnet login, and anyone else on the tailnet is turned away.
+#
+# One folder holds everything, so the app can move to another machine by copying the folder:
+#   compose.yaml  serve.json  .env (mode 600)  data/  seed/  tailscale/
+#
+#   cp env.example .env      # TS_AUTHKEY for the first start, ANTHROPIC_API_KEY, TAILNET
+#   mkdir -p data seed && sudo chown 1000 data
+#   docker compose up -d
+name: saturday
+
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.104.4
+    hostname: ${TS_HOSTNAME:-saturday}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ./tailscale:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+    networks: [default, notify]
+    restart: unless-stopped
+
+  saturday:
+    image: ghcr.io/jbarnell1/saturday-planner:${SAT_VERSION:-latest}
+    network_mode: service:tailscale
+    env_file: .env
+    environment:
+      SAT_AUTH: tailscale
+      SAT_HOST: 127.0.0.1
+      SAT_PORT: "8060"
+      SAT_SEED_FILE: /seed/seed.yaml
+      SAT_PUBLIC_URL: https://${TS_HOSTNAME:-saturday}.${TAILNET}
+    volumes:
+      - ./data:/data
+      - ./seed:/seed:ro
+    depends_on: [tailscale]
+    restart: unless-stopped
+
+networks:
+  # The network your ntfy container is on, so nudges reach it as http://ntfy/<topic>
+  # (SAT_NTFY_URL in .env). No ntfy? Delete this block and the `networks:` line above.
+  notify:
+    name: ${NTFY_NETWORK:-ntfy_default}
+    external: true

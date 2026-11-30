@@ -1,0 +1,111 @@
+"""Machine settings, read from the environment or an env file.
+
+These are the things that differ per install (where the data lives, how people sign in, where
+nudges go, the API key). House rules are not here: they live in the database and are edited on
+the Settings page (see rules.py).
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ENV_PREFIX = "SAT_"
+
+
+def _read_env_file(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not path.is_file():
+        return out
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[key.strip()] = value
+    return out
+
+
+def _flag(value: str | None, default: bool = False) -> bool:
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    host: str = "127.0.0.1"
+    port: int = 8060
+    base_path: str = ""
+    tz_name: str = "America/Chicago"
+    # Sign-in: "tailscale" trusts the identity header Tailscale serve adds, "local" uses accounts
+    # with passwords, "none" signs everyone in as the first planner (development only).
+    auth: str = "local"
+    auth_header: str = "Tailscale-User-Login"
+    auth_name_header: str = "Tailscale-User-Name"
+    secret_key: str = ""
+    # Claude. Empty key means the rules engine plans alone.
+    api_key: str = ""
+    # Forecast: "nws" (api.weather.gov, no key), "demo" (fixed, for screenshots) or "off".
+    forecast: str = "nws"
+    contact: str = ""
+    # Nudges through ntfy. Empty URL keeps them in the app only.
+    ntfy_url: str = ""
+    ntfy_token: str = ""
+    public_url: str = ""
+    scheduler: bool = True
+    seed_file: str = ""
+    demo: bool = False
+    extra: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "saturday.sqlite3"
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.tz_name)
+
+    @property
+    def claude_enabled(self) -> bool:
+        return bool(self.api_key)
+
+
+def load(env: dict[str, str] | None = None) -> Settings:
+    """Environment variables win over the env file (SAT_ENV_FILE, default ~/.saturday.env)."""
+    env = dict(os.environ if env is None else env)
+    file_path = Path(env.get("SAT_ENV_FILE") or Path.home() / ".saturday.env")
+    merged = {**_read_env_file(file_path), **env}
+
+    def get(name: str, default: str = "") -> str:
+        return merged.get(ENV_PREFIX + name, default)
+
+    base = get("BASE_PATH").rstrip("/")
+    if base and not base.startswith("/"):
+        base = "/" + base
+    return Settings(
+        data_dir=Path(get("DATA_DIR", "./data")),
+        host=get("HOST", "127.0.0.1"),
+        port=int(get("PORT", "8060")),
+        base_path=base,
+        tz_name=get("TZ", merged.get("TZ", "America/Chicago")) or "America/Chicago",
+        auth=get("AUTH", "local").lower(),
+        auth_header=get("AUTH_HEADER", "Tailscale-User-Login"),
+        auth_name_header=get("AUTH_NAME_HEADER", "Tailscale-User-Name"),
+        secret_key=get("SECRET_KEY"),
+        api_key=merged.get("ANTHROPIC_API_KEY", ""),
+        forecast=get("FORECAST", "nws").lower(),
+        contact=get("CONTACT"),
+        ntfy_url=get("NTFY_URL").rstrip("/"),
+        ntfy_token=get("NTFY_TOKEN"),
+        public_url=get("PUBLIC_URL").rstrip("/"),
+        scheduler=_flag(get("SCHEDULER"), True),
+        seed_file=get("SEED_FILE"),
+        demo=_flag(get("DEMO"), False),
+    )

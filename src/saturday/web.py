@@ -1,0 +1,845 @@
+"""The pages. Phone first: the household page should be readable at a glance from the car.
+
+Every action is a plain form post that redirects back, so the app works without JavaScript;
+the script only adds the chat thread and a "working" state on slow buttons. Every in-app URL
+is built from `base`, so the app can sit at a path behind a reverse proxy.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+from datetime import date
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import __version__, auth, engine, ics, learning
+from . import rules as rules_mod
+from .claude import Claude
+from .config import Settings, load
+from .db import DB
+from .forecast import ForecastService
+from .holidays import holiday_name
+from .notify import Notifier
+from .plans import KIND_LABEL, TURN_DOWN_REASONS, WINDOWS, PlanError, Planner, clock_label
+from .scheduler import SCHEDULE, Jobs, Scheduler, pass_warnings, verification_queue
+from .seed import load_seed, parse_hours
+
+HERE = Path(__file__).parent
+log = logging.getLogger("saturday.web")
+ROLES = {"kids": "Kids", "adults": "Adults", "both": "Everyone", "food": "Food"}
+STATUS_STEPS = [("proposed", "Proposed"), ("decided", "Decided"), ("discussed", "Discussed"), ("done", "Done")]
+EFFECTS = {"no_outing": "No outing", "no_nap_stretch": "No nap-stretch", "no_out_of_town": "No out-of-town"}
+PUBLIC_PATHS = {"/login", "/setup", "/healthz", "/manifest.webmanifest", "/sw.js", "/calendar.ics"}
+
+
+class NeedsLogin(Exception):
+    pass
+
+
+def money(value: float | None) -> str:
+    if value is None:
+        return "?"
+    return "Free" if value == 0 else (f"${value:,.0f}" if float(value).is_integer() else f"${value:,.2f}")
+
+
+def day_label(value: date | str, style: str = "long") -> str:
+    day = date.fromisoformat(value) if isinstance(value, str) else value
+    if style == "short":
+        return f"{day:%a}, {day:%b} {day.day}"
+    return f"{day:%A}, {day:%B} {day.day}"
+
+
+def hours_text(hours: dict | None) -> str:
+    """Hours back in the form the seed and the edit form use."""
+    if not hours:
+        return ""
+    parts = []
+    if hours.get("default"):
+        parts.append(f"daily {hours['default'][0]}-{hours['default'][1]}")
+    for key in rules_mod.DAYS:
+        if key in hours:
+            span = hours[key]
+            parts.append(f"{key.capitalize()} {span[0]}-{span[1]}" if span else f"{key.capitalize()} closed")
+    return "; ".join(parts)
+
+
+def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=None,
+               claude_client: Any = None) -> FastAPI:
+    settings = settings or load()
+    db = db or DB(settings.db_path)
+    planner = Planner(db, settings, ForecastService(db, settings), clock=clock)
+    claude = Claude(planner, settings, client=claude_client)
+    notifier = Notifier(db, settings)
+    jobs = Jobs(planner, claude, notifier)
+    scheduler = Scheduler(jobs)
+
+    if not db.ideas() and settings.seed_file and Path(settings.seed_file).is_file():
+        log.info("empty database: loading %s", settings.seed_file)
+        load_seed(db, settings.seed_file)
+
+    app = FastAPI(title="Saturday Planner", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.settings, app.state.db, app.state.planner = settings, db, planner
+    app.state.claude, app.state.jobs, app.state.scheduler = claude, jobs, scheduler
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.filters.update(clock=clock_label, money=money, day=day_label, hours_text=hours_text)
+    templates.env.globals.update(
+        ROLES=ROLES, KIND_LABEL=KIND_LABEL, WINDOWS=WINDOWS, REASONS=TURN_DOWN_REASONS, EFFECTS=EFFECTS,
+        STATUS_STEPS=STATUS_STEPS, version=__version__, maps_url=lambda stop: (
+            "https://www.google.com/maps/search/?api=1&query="
+            + quote(f"{stop['name']} {stop['address'] or stop['town']}")),
+    )
+
+    if settings.scheduler:
+        @app.on_event("startup")
+        def _start() -> None:
+            scheduler.start()
+
+        @app.on_event("shutdown")
+        def _stop() -> None:
+            scheduler.stop()
+
+    # --- request plumbing ---------------------------------------------------------------------
+
+    def base(request: Request) -> str:
+        return request.scope.get("root_path", "") or settings.base_path
+
+    def who(request: Request) -> dict | None:
+        return auth.current_user(settings, db, request.headers, request.cookies)
+
+    def need(request: Request, planner_only: bool = False) -> dict:
+        user = who(request)
+        if user is None:
+            raise NeedsLogin()
+        if planner_only and user["role"] != "planner":
+            raise HTTPException(403, "This page is for the person who plans.")
+        return user
+
+    def back(request: Request, path: str, message: str = "", error: str = "") -> RedirectResponse:
+        response = RedirectResponse(base(request) + path, status_code=303)
+        if message or error:
+            response.set_cookie("sat_flash", json.dumps({"m": message, "e": error}), max_age=30,
+                                httponly=True, samesite="lax")
+        return response
+
+    def page(request: Request, name: str, user: dict | None, **context: Any) -> HTMLResponse:
+        flash = {}
+        with contextlib.suppress(ValueError):
+            flash = json.loads(request.cookies.get("sat_flash") or "{}")
+        r = planner.rules()
+        context.update(
+            base=base(request), user=user, flash=flash, today=planner.today(), demo=settings.demo,
+            auth_mode=settings.auth, all_users=db.users() if settings.auth == "none" else [],
+            can_chat=bool(user) and (user["role"] == "planner" or r.household_chat),
+            unread=len(db.notifications(unread_only=True)) if user and user["role"] == "planner" else 0,
+            path=request.url.path,
+        )
+        response = templates.TemplateResponse(request, name, context)
+        if flash:
+            response.delete_cookie("sat_flash")
+        return response
+
+    @app.exception_handler(NeedsLogin)
+    def _login_redirect(request: Request, exc: NeedsLogin) -> Response:
+        if settings.auth == "tailscale":
+            return templates.TemplateResponse(
+                request, "error.html",
+                {"base": base(request), "user": None, "flash": {}, "title": "Not on the list",
+                 "message": "This planner does not know your sign-in yet. Ask the person who plans to "
+                            "add you under Settings, People.", "path": "", "unread": 0, "demo": False,
+                 "auth_mode": "tailscale", "all_users": [], "can_chat": False}, status_code=403)
+        needs_setup = not any(u["password_hash"] for u in db.users())
+        return RedirectResponse(base(request) + ("/setup" if needs_setup else "/login"), status_code=303)
+
+    @app.exception_handler(HTTPException)
+    def _http_error(request: Request, exc: HTTPException) -> Response:
+        if request.url.path.startswith(base(request) + "/api/") or "json" in request.headers.get("accept", ""):
+            return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+        title = {403: "Not for this sign-in", 404: "Not found"}.get(exc.status_code, "Something went wrong")
+        return templates.TemplateResponse(
+            request, "error.html",
+            {"base": base(request), "user": None, "flash": {}, "title": title, "message": str(exc.detail),
+             "path": "", "unread": 0, "demo": False, "auth_mode": settings.auth, "all_users": [],
+             "can_chat": False}, status_code=exc.status_code)
+
+    def parse_day(value: str | None, default: date | None = None) -> date:
+        if not value:
+            if default is None:
+                raise HTTPException(400, "A date is needed.")
+            return default
+        try:
+            return date.fromisoformat(value)
+        except ValueError as exc:
+            raise HTTPException(400, "That is not a date.") from exc
+
+    def plan_path(day: date | str) -> str:
+        return f"/plan?date={day if isinstance(day, str) else day.isoformat()}"
+
+    def decorate(plan: dict | None) -> dict | None:
+        """Add what the templates need: the backup, unconfirmed stops and labels."""
+        if plan is None:
+            return None
+        plan["backup"] = planner.backup_for(plan["id"])
+        plan["waiting"] = planner.unconfirmed_stops(plan)
+        plan["day"] = date.fromisoformat(plan["date"])
+        plan["kind_label"] = KIND_LABEL.get(plan["kind"], "")
+        return plan
+
+    # --- sign-in ------------------------------------------------------------------------------
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_form(request: Request):
+        if settings.auth != "local":
+            return back(request, "/")
+        return page(request, "login.html", None, setup=False)
+
+    @app.post("/login")
+    def login(request: Request, identity: str = Form(...), password: str = Form(...)):
+        user = db.user_by_identity(identity.strip())
+        if settings.auth != "local" or not user or not auth.check_password(password, user["password_hash"]):
+            return back(request, "/login", error="That name and password do not match.")
+        response = back(request, "/")
+        response.set_cookie(auth.COOKIE, auth.sign_session(user["id"], auth.secret_key(settings, db)),
+                            max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax")
+        return response
+
+    @app.post("/logout")
+    def logout(request: Request):
+        response = back(request, "/login")
+        response.delete_cookie(auth.COOKIE)
+        return response
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_form(request: Request):
+        if settings.auth != "local" or any(u["password_hash"] for u in db.users()):
+            return back(request, "/")
+        first = next((u for u in db.users() if u["role"] == "planner"), None)
+        return page(request, "login.html", None, setup=True, first=first)
+
+    @app.post("/setup")
+    def setup(request: Request, name: str = Form(...), identity: str = Form(...), password: str = Form(...)):
+        if settings.auth != "local" or any(u["password_hash"] for u in db.users()):
+            raise HTTPException(403, "Setup is already done.")
+        if len(password) < 8:
+            return back(request, "/setup", error="Use a password of at least 8 characters.")
+        first = next((u for u in db.users() if u["role"] == "planner"), None)
+        if first:
+            db.update("users", first["id"], name=name.strip(), identity=identity.strip(),
+                      password_hash=auth.hash_password(password))
+            user_id = first["id"]
+        else:
+            user_id = db.upsert_user(name.strip(), "planner", identity.strip(), auth.hash_password(password))
+        response = back(request, "/", message="Welcome. You are the planner.")
+        response.set_cookie(auth.COOKIE, auth.sign_session(user_id, auth.secret_key(settings, db)),
+                            max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax")
+        return response
+
+    @app.post("/dev/as/{user_id}")
+    def dev_switch(request: Request, user_id: int):
+        if settings.auth != "none":
+            raise HTTPException(404, "Not found")
+        response = back(request, "/")
+        response.set_cookie("sat_dev_user", str(user_id), samesite="lax")
+        return response
+
+    # --- household ----------------------------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def household(request: Request):
+        user = need(request)
+        view = planner.household()
+        view["plan"] = decorate(view["plan"])
+        for item in view["upcoming"]:
+            item["plan"] = decorate(item["plan"])
+        saturday = view["saturday"]
+        current = planner.current(saturday)
+        return page(
+            request, "household.html", user, view=view, c=view["counters"],
+            deadline=planner.deadline(saturday, "discuss_by"),
+            to_wrap=planner.needs_wrap_up() if user["role"] == "planner" else [],
+            decided_waiting=bool(current and current["status"] == "decided"),
+            past=bool(view["plan"]) and saturday < planner.today(),
+        )
+
+    # --- planning -----------------------------------------------------------------------------
+
+    @app.get("/plan", response_class=HTMLResponse)
+    def plan_view(request: Request, date: str | None = None):
+        user = need(request)
+        r = planner.rules()
+        if user["role"] != "planner" and not r.household_sees_options:
+            raise HTTPException(403, "Planning is for the person who plans. The household page shows "
+                                     "the plan once it has been talked over.")
+        day = parse_day(date, planner.this_saturday())
+        current = decorate(planner.current(day))
+        options = [decorate(p) for p in planner.options(day)]
+        world = planner.world(warm=False)
+        conversation = db.conversation(f"plan:{day.isoformat()}", user["id"])
+        ok, why = claude.available()
+        return page(
+            request, "plan.html", user, day=day, current=current, options=options,
+            c=engine.counters(world, day, include_day=True), engine_notes=planner.notes(day),
+            source_note=planner.source_note(day), undecided=day == planner.this_saturday() and planner.undecided(day),
+            weeks=planner.weeks_ahead(8), others=planner.other_dates(), editable=user["role"] == "planner",
+            blackouts=[b for b in world.blackouts if b.date == day], holiday=holiday_name(day),
+            messages=db.messages(conversation), claude_ok=ok, claude_why=why,
+            is_saturday=day.weekday() == 5, default_window=engine.default_window_key(day),
+            discuss_by=planner.deadline(day, "discuss_by") if day.weekday() == 5 else None,
+            past=day < planner.today(),
+        )
+
+    @app.post("/plan/generate")
+    def plan_generate(request: Request, date: str = Form(...), window: str = Form("")):
+        user = need(request, planner_only=True)
+        day = parse_day(date)
+        if day < planner.today():
+            return back(request, plan_path(day), error="That date has passed.")
+        window = window if window in WINDOWS else engine.default_window_key(day)
+        if window == "saturday" and day.weekday() != 5:
+            window = "morning"
+        kind = "weekly" if day.weekday() == 5 and window == "saturday" else "plan_day"
+        result = claude.weekly_plan(day, user_id=user["id"], window=window, event_kind=kind)
+        if not result["options"]:
+            notes = " ".join(planner.notes(day)) or "Nothing in the idea bank fits that date."
+            return back(request, plan_path(day), error=notes)
+        return back(request, plan_path(day), message=f"{result['options']} options ready.")
+
+    def act(request: Request, plan_id: int, fn, done: str) -> RedirectResponse:
+        """Run one plan action and go back to its date, with the rule it broke if it broke one."""
+        user = need(request, planner_only=True)
+        plan = db.plan(plan_id)
+        if not plan:
+            raise HTTPException(404, "That plan is gone.")
+        try:
+            fn(user)
+        except PlanError as exc:
+            return back(request, plan_path(plan["date"]), error=str(exc))
+        return back(request, plan_path(plan["date"]), message=done)
+
+    @app.post("/plan/{plan_id}/decide")
+    def plan_decide(request: Request, plan_id: int):
+        return act(request, plan_id, lambda u: planner.decide(plan_id, u["id"]),
+                   "Decided. Confirm the hours, talk it over, then tap Discussed.")
+
+    @app.post("/plan/{plan_id}/reopen")
+    def plan_reopen(request: Request, plan_id: int):
+        return act(request, plan_id, lambda u: planner.reopen(plan_id), "Reopened.")
+
+    @app.post("/plan/{plan_id}/reroll")
+    def plan_reroll(request: Request, plan_id: int, reason: str = Form("")):
+        return act(request, plan_id, lambda u: planner.reroll(plan_id, u["id"], reason or None),
+                   "Here is a different one.")
+
+    @app.post("/plan/{plan_id}/turn-down")
+    def plan_turn_down(request: Request, plan_id: int, reason: str = Form(...)):
+        return act(request, plan_id, lambda u: planner.turn_down(plan_id, reason, u["id"]),
+                   "Noted. That feeds what the planner learns.")
+
+    @app.post("/plan/{plan_id}/discuss")
+    def plan_discuss(request: Request, plan_id: int):
+        return act(request, plan_id, lambda u: planner.discuss(plan_id, u["id"]),
+                   "Marked as discussed. It is on the household page now.")
+
+    @app.post("/plan/{plan_id}/backup")
+    def plan_backup(request: Request, plan_id: int):
+        return act(request, plan_id, lambda u: planner.use_backup(plan_id, u["id"]), "Switched to the backup.")
+
+    @app.post("/plan/skip")
+    def plan_skip(request: Request, date: str = Form(...), reason: str = Form("")):
+        user = need(request, planner_only=True)
+        day = parse_day(date)
+        planner.skip(day, user["id"], reason if reason in TURN_DOWN_REASONS else None)
+        return back(request, plan_path(day), message="Skipped. No outing that day.")
+
+    @app.post("/plan/unskip")
+    def plan_unskip(request: Request, date: str = Form(...)):
+        need(request, planner_only=True)
+        day = parse_day(date)
+        planner.unskip(day)
+        return back(request, plan_path(day), message="Back on.")
+
+    @app.post("/stop/{stop_id}/confirm")
+    def stop_confirm(request: Request, stop_id: int, confirmed: str = Form("")):
+        need(request, planner_only=True)
+        stop = db.one("SELECT s.*, p.date FROM stops s JOIN plans p ON p.id = s.plan_id WHERE s.id = ?", [stop_id])
+        if not stop:
+            raise HTTPException(404, "That stop is gone.")
+        planner.confirm_hours(stop_id, confirmed == "1")
+        return back(request, plan_path(stop["date"]) + "#plan")
+
+    @app.get("/plan/{plan_id}/swap/{index}", response_class=HTMLResponse)
+    def swap_form(request: Request, plan_id: int, index: int):
+        user = need(request, planner_only=True)
+        plan = decorate(db.plan(plan_id))
+        if not plan or not 0 <= index < len(plan["stops"]):
+            raise HTTPException(404, "That stop is gone.")
+        try:
+            choices = planner.swap_choices(plan_id, index)
+        except PlanError as exc:
+            return back(request, plan_path(plan["date"]), error=str(exc))
+        rows = []
+        for draft in choices:
+            new = next(s for s in draft.stops if s.idea_id not in [x["idea_id"] for x in plan["stops"]])
+            rows.append({"idea_id": new.idea_id, "name": new.name, "town": new.town, "cost": new.cost,
+                         "covered_by": new.covered_by, "total": draft.cost, "home": draft.home,
+                         "leave": draft.leave, "reason": draft.reasons[0] if draft.reasons else ""})
+        return page(request, "swap.html", user, plan=plan, index=index, stop=plan["stops"][index], rows=rows)
+
+    @app.post("/plan/{plan_id}/swap")
+    def swap(request: Request, plan_id: int, index: int = Form(...), idea_id: int = Form(...)):
+        return act(request, plan_id, lambda u: planner.swap(plan_id, index, idea_id, u["id"]), "Swapped.")
+
+    @app.post("/plan/chat")
+    def plan_chat(request: Request, date: str = Form(...), text: str = Form(...)):
+        user = need(request)
+        r = planner.rules()
+        if user["role"] != "planner" and not r.household_chat:
+            raise HTTPException(403, "The planning chat is for the person who plans.")
+        day = parse_day(date)
+        if not text.strip():
+            raise HTTPException(400, "Say something first.")
+        out = claude.chat(day, user, text)
+        if "json" in request.headers.get("accept", ""):
+            return JSONResponse(out)
+        return back(request, plan_path(day) + "#chat")
+
+    # --- wrap-up ------------------------------------------------------------------------------
+
+    @app.get("/wrapup/{plan_id}", response_class=HTMLResponse)
+    def wrapup_form(request: Request, plan_id: int):
+        user = need(request, planner_only=True)
+        plan = decorate(db.plan(plan_id))
+        if not plan or plan["status"] not in ("decided", "discussed", "done"):
+            raise HTTPException(404, "There is nothing to wrap up there.")
+        return page(request, "wrapup.html", user, plan=plan)
+
+    @app.post("/wrapup/{plan_id}")
+    def wrapup(request: Request, plan_id: int, actual_cost: float = Form(...), rating_kids: int = Form(0),
+               rating_adults: int = Form(0), repeat: str = Form(""), note: str = Form("")):
+        user = need(request, planner_only=True)
+        try:
+            planner.wrap_up(plan_id, actual_cost=actual_cost, rating_kids=rating_kids or None,
+                            rating_adults=rating_adults or None,
+                            repeat={"yes": True, "no": False}.get(repeat), note=note, user_id=user["id"])
+        except PlanError as exc:
+            return back(request, f"/wrapup/{plan_id}", error=str(exc))
+        return back(request, "/", message="Logged. Budget, visits and passes are up to date.")
+
+    # --- idea bank and quick add --------------------------------------------------------------
+
+    @app.get("/ideas", response_class=HTMLResponse)
+    def ideas(request: Request, town: str = "", role: str = "", cost: str = "", month: int = 0,
+              visited: str = "", status: str = "active", q: str = ""):
+        user = need(request, planner_only=True)
+        r = planner.rules()
+        rows = db.ideas()
+        queue = {i["id"] for i in verification_queue(db, planner.today(), r.verify_months)}
+        counts = {"inbox": sum(1 for i in rows if i["status"] == "inbox"), "verify": len(queue)}
+        towns = sorted({i["town"] for i in rows if i["town"]})
+
+        def keep(i: dict) -> bool:
+            if status == "verify":
+                if i["id"] not in queue:
+                    return False
+            elif status != "all" and i["status"] != status:
+                return False
+            if town and i["town"] != town:
+                return False
+            if role and i["role"] != role:
+                return False
+            if q and q.lower() not in f"{i['name']} {i['notes']} {i['category']}".lower():
+                return False
+            if visited == "yes" and not i["visit_count"]:
+                return False
+            if visited == "no" and i["visit_count"]:
+                return False
+            if month and i["months"] and str(month) not in i["months"].split(","):
+                return False
+            if cost == "free" and i["cost"] != 0:
+                return False
+            if cost == "cheap" and not (i["cost"] is not None and i["cost"] <= r.cheap_threshold):
+                return False
+            if cost == "unknown" and i["cost"] is not None:
+                return False
+            return not (cost == "paid" and (i["cost"] is None or i["cost"] <= r.cheap_threshold))
+
+        shown = [i for i in rows if keep(i)]
+        for i in shown:
+            i["needs_check"] = i["id"] in queue
+        return page(request, "ideas.html", user, ideas=shown, towns=towns, counts=counts, total=len(rows),
+                    f={"town": town, "role": role, "cost": cost, "month": month, "visited": visited,
+                       "status": status, "q": q})
+
+    def idea_form_fields(form: dict) -> dict:
+        def number(key: str, kind=float):
+            raw = str(form.get(key, "")).strip().replace("$", "")
+            return kind(raw) if raw != "" else None
+
+        months = ",".join(sorted({m for m in form.getlist("months") if m.isdigit()}, key=int))
+        try:
+            hours = parse_hours(str(form.get("hours", "")).strip())
+        except ValueError as exc:
+            raise PlanError(f"Hours: {exc}. Try 'daily 09:00-17:00' or 'Tue-Sat 10:00-17:00'.") from exc
+        return {
+            "name": str(form.get("name", "")).strip(), "town": str(form.get("town", "")).strip(),
+            "area": str(form.get("area", "")).strip(), "address": str(form.get("address", "")).strip(),
+            "drive": number("drive", int), "role": form.get("role", "kids"),
+            "category": str(form.get("category", "")).strip().lower(), "cost": number("cost"),
+            "cost_notes": str(form.get("cost_notes", "")).strip(), "equipment": form.get("equipment", ""),
+            "setting": form.get("setting", "indoor"), "months": months,
+            "season_start": str(form.get("season_start", "")).strip() or None,
+            "season_end": str(form.get("season_end", "")).strip() or None,
+            "event_date": str(form.get("event_date", "")).strip() or None, "hours": hours,
+            "minutes": number("minutes", int) or 90, "url": str(form.get("url", "")).strip(),
+            "favorite": form.get("favorite") == "1", "notes": str(form.get("notes", "")).strip(),
+        }
+
+    @app.get("/ideas/{idea_id}", response_class=HTMLResponse)
+    def idea_view(request: Request, idea_id: int):
+        user = need(request, planner_only=True)
+        idea = db.idea(idea_id)
+        if not idea:
+            raise HTTPException(404, "That idea is gone.")
+        covers = [c for c in db.pass_ideas() if c["idea_id"] == idea_id]
+        return page(request, "idea.html", user, idea=idea, visits=db.idea_visits(idea_id), covers=covers,
+                    equipment=db.equipment(), towns=db.towns())
+
+    @app.post("/ideas/{idea_id}")
+    async def idea_save(request: Request, idea_id: int):
+        need(request, planner_only=True)
+        form = await request.form()
+        try:
+            fields = idea_form_fields(form)
+        except (PlanError, ValueError) as exc:
+            return back(request, f"/ideas/{idea_id}", error=str(exc))
+        if not fields["name"]:
+            return back(request, f"/ideas/{idea_id}", error="An idea needs a name.")
+        db.update_idea(idea_id, **fields)
+        return back(request, f"/ideas/{idea_id}", message="Saved.")
+
+    @app.post("/ideas/{idea_id}/action")
+    def idea_action(request: Request, idea_id: int, do: str = Form(...), visit_date: str = Form("")):
+        need(request, planner_only=True)
+        idea = db.idea(idea_id)
+        if not idea:
+            raise HTTPException(404, "That idea is gone.")
+        today = planner.today().isoformat()
+        if do == "verify":
+            db.update_idea(idea_id, verified_on=today)
+            message = "Stamped as verified today."
+        elif do in {"pause", "retire", "activate"}:
+            db.update_idea(idea_id, status={"pause": "paused", "retire": "retired", "activate": "active"}[do])
+            message = "Updated."
+        elif do == "approve":
+            db.update_idea(idea_id, status="active", verified_on=None)
+            message = "Approved into the idea bank. Check its hours and price before first use."
+        elif do == "reject":
+            db.run("DELETE FROM ideas WHERE id = ? AND status = 'inbox'", [idea_id])
+            return back(request, "/ideas?status=inbox", message="Removed from the inbox.")
+        elif do == "visit":
+            db.add_visit(idea_id, parse_day(visit_date).isoformat(), source="manual")
+            message = "Visit added."
+        else:
+            raise HTTPException(400, "Unknown action.")
+        return back(request, f"/ideas/{idea_id}", message=message)
+
+    @app.get("/add", response_class=HTMLResponse)
+    def add_form(request: Request):
+        user = need(request)
+        return page(request, "add.html", user, towns=[t["name"] for t in db.towns()])
+
+    @app.post("/add")
+    def add(request: Request, name: str = Form(...), town: str = Form(""), url: str = Form(""),
+            role: str = Form("kids")):
+        user = need(request)
+        name = name.strip()
+        if not name:
+            return back(request, "/add", error="An idea needs a name.")
+        if role not in ROLES:
+            role = "kids"
+        idea_id = db.add_idea(name=name, town=town.strip(), url=url.strip(), role=role, source="manual",
+                              cost=None, created_by=user["id"])
+        target = f"/ideas/{idea_id}" if user["role"] == "planner" else "/add"
+        return back(request, target, message=f"Saved {name}. Price and hours can be filled in later.")
+
+    # --- surprise me --------------------------------------------------------------------------
+
+    @app.get("/surprise", response_class=HTMLResponse)
+    def surprise_form(request: Request):
+        return page(request, "surprise.html", need(request), result=None, mode="now", exclude="")
+
+    @app.post("/surprise", response_class=HTMLResponse)
+    def surprise(request: Request, mode: str = Form("now"), exclude: str = Form(""),
+                 skip_event: int = Form(0)):
+        user = need(request)
+        mode = mode if mode in {"now", "tonight"} else "now"
+        if skip_event:
+            db.run("UPDATE events SET outcome = 'skipped', outcome_at = ? WHERE id = ? AND kind = 'surprise' "
+                   "AND outcome = 'shown'", [planner.now().isoformat(), skip_event])
+        barred = [int(x) for x in exclude.split(",") if x.strip().isdigit()]
+        result = claude.surprise(user, mode, barred)
+        if result:
+            barred += list(result["draft"].idea_ids)
+            idea = db.idea(result["draft"].idea_ids[0])
+            result = {**result, "idea": idea, "stop": result["draft"].stops[0]}
+        return page(request, "surprise.html", user, result=result, mode=mode, asked=True,
+                    exclude=",".join(str(i) for i in barred))
+
+    @app.post("/surprise/{event_id}/{outcome}")
+    def surprise_outcome(request: Request, event_id: int, outcome: str):
+        need(request)
+        if outcome not in {"accepted", "skipped"}:
+            raise HTTPException(400, "Unknown outcome.")
+        db.run("UPDATE events SET outcome = ?, outcome_at = ? WHERE id = ? AND kind = 'surprise'",
+               [outcome, planner.now().isoformat(), event_id])
+        message = "Have fun." if outcome == "accepted" else "Maybe another time."
+        return back(request, "/surprise", message=message)
+
+    # --- what I've learned --------------------------------------------------------------------
+
+    @app.get("/learned", response_class=HTMLResponse)
+    def learned(request: Request):
+        user = need(request, planner_only=True)
+        return page(request, "learned.html", user, notes=db.notes(), changes=db.note_changes(60),
+                    stats=learning.stats(db), reasons=learning.turn_down_counts(db),
+                    min_evidence=planner.rules().note_min_evidence)
+
+    @app.post("/learned/add")
+    def learned_add(request: Request, text: str = Form(...)):
+        user = need(request, planner_only=True)
+        if text.strip():
+            learning.remember(db, planner.rules(), text.strip(), user["name"])
+        return back(request, "/learned", message="Pinned.")
+
+    @app.post("/learned/{note_id}/{do}")
+    def learned_action(request: Request, note_id: int, do: str, text: str = Form("")):
+        user = need(request, planner_only=True)
+        r = planner.rules()
+        if do == "edit" and text.strip():
+            learning.edit_note(db, r, note_id, user["name"], text=text)
+        elif do in {"pin", "unpin"}:
+            learning.set_pinned(db, r, note_id, user["name"], do == "pin")
+        elif do == "delete":
+            learning.delete_note(db, note_id, user["name"])
+        else:
+            raise HTTPException(400, "Unknown action.")
+        return back(request, "/learned", message={"delete": "Deleted. It will not be re-learned from the "
+                                                            "same evidence."}.get(do, "Updated."))
+
+    @app.post("/learned-undo/{change_id}")
+    def learned_undo(request: Request, change_id: int):
+        user = need(request, planner_only=True)
+        done = learning.undo(db, change_id, user["name"])
+        return back(request, "/learned", message="Undone." if done else "", error="" if done else "Already undone.")
+
+    # --- settings -----------------------------------------------------------------------------
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_view(request: Request):
+        user = need(request, planner_only=True)
+        r = planner.rules()
+        month = planner.today().strftime("%Y-%m")
+        ok, why = claude.available()
+        coverage = db.pass_ideas()
+        for row in coverage:
+            used = (row["visits_logged"] or 0) + (row["visits_adjust"] or 0)
+            row["used"] = used
+            row["left"] = None if row["visits_allowed"] is None else max(row["visits_allowed"] - used, 0)
+        feed = f"{settings.public_url or str(request.base_url).rstrip('/')}/calendar.ics?token={ics.feed_token(db)}"
+        return page(
+            request, "settings.html", user, groups=rules_mod.GROUPS, specs=rules_mod.SPECS, values=r.as_dict(),
+            changed=r.changed(), blackouts=db.blackouts(planner.today().isoformat()), passes=db.passes(),
+            coverage=coverage, equipment=db.equipment(), people=db.users(), towns=db.towns(),
+            ideas=db.ideas(["active", "paused"]), spend=claude.spend(), cap=r.api_cap, usage=db.usage_by_job(month),
+            claude_ok=ok, claude_why=why, key_set=bool(settings.api_key), feed=feed, runs=db.job_runs(15),
+            notifications=db.notifications(limit=12), schedule=SCHEDULE, ntfy=bool(settings.ntfy_url),
+            warnings=pass_warnings(db, planner.today(), r.pass_warn_days),
+            to_verify=len(verification_queue(db, planner.today(), r.verify_months)),
+        )
+
+    @app.post("/settings/rules")
+    async def settings_rules(request: Request):
+        need(request, planner_only=True)
+        form = await request.form()
+        group = form.get("group")
+        errors = []
+        for spec in rules_mod.SPECS:
+            if spec.group != group:
+                continue
+            raw = form.get(spec.key)
+            if spec.kind == "bool":
+                raw = "1" if raw == "1" else "0"
+            if raw is None:
+                continue
+            try:
+                value = rules_mod.coerce(spec, raw)
+            except (ValueError, TypeError) as exc:
+                errors.append(f"{spec.label}: {exc}")
+                continue
+            if value == spec.default:
+                db.clear_setting(spec.key)
+            else:
+                db.set_setting(spec.key, value)
+        if errors:
+            return back(request, "/settings", error=" ".join(errors))
+        return back(request, f"/settings#{quote(str(group))}", message=f"{group} saved.")
+
+    @app.post("/settings/blackout")
+    def settings_blackout(request: Request, date: str = Form(""), reason: str = Form(""),
+                          effect: str = Form("no_outing"), delete: int = Form(0)):
+        need(request, planner_only=True)
+        if delete:
+            db.run("DELETE FROM blackouts WHERE id = ?", [delete])
+            return back(request, "/settings#blackouts", message="Removed.")
+        if effect not in EFFECTS:
+            raise HTTPException(400, "Unknown effect.")
+        db.insert("blackouts", date=parse_day(date).isoformat(), reason=reason.strip(), effect=effect)
+        return back(request, "/settings#blackouts", message="Blackout date added.")
+
+    @app.post("/settings/pass")
+    def settings_pass(request: Request, id: int = Form(0), name: str = Form(""), kind: str = Form("membership"),
+                      people: str = Form(""), start_date: str = Form(""), expiry_date: str = Form(""),
+                      held: str = Form(""), cost: str = Form(""), notes: str = Form(""), delete: str = Form("")):
+        need(request, planner_only=True)
+        if delete and id:
+            db.run("DELETE FROM pass_ideas WHERE pass_id = ?", [id])
+            db.run("DELETE FROM passes WHERE id = ?", [id])
+            return back(request, "/settings#passes", message="Removed.")
+        if not name.strip():
+            return back(request, "/settings#passes", error="A pass needs a name.")
+        fields = {
+            "name": name.strip(), "kind": kind if kind in {"membership", "pass"} else "membership",
+            "people": people.strip(), "start_date": start_date or None, "expiry_date": expiry_date or None,
+            "held": held == "1", "cost": float(cost) if cost.strip() else None, "notes": notes.strip(),
+        }
+        if id:
+            db.update("passes", id, **fields)
+        else:
+            from .db import slug
+            db.insert("passes", key=f"{slug(name)}-{planner.now():%H%M%S}", **fields)
+        return back(request, "/settings#passes", message="Saved.")
+
+    @app.post("/settings/cover")
+    def settings_cover(request: Request, pass_id: int = Form(0), idea_id: int = Form(0),
+                       coverage: str = Form("free"), price: str = Form(""), visits: str = Form(""),
+                       delete: int = Form(0)):
+        need(request, planner_only=True)
+        if delete:
+            db.run("DELETE FROM pass_ideas WHERE id = ?", [delete])
+            return back(request, "/settings#passes", message="Removed.")
+        if coverage not in {"free", "half", "price"} or not pass_id or not idea_id:
+            raise HTTPException(400, "Pick a pass, an idea and what it covers.")
+        db.insert("pass_ideas", pass_id=pass_id, idea_id=idea_id, coverage=coverage,
+                  price=float(price) if price.strip() else None, visits_allowed=int(visits) if visits.strip() else None)
+        return back(request, "/settings#passes", message="Coverage added.")
+
+    @app.post("/settings/equipment/{gear_id}")
+    def settings_equipment(request: Request, gear_id: int, months: list[str] = Form([]),
+                           min_feels_like: str = Form(""), max_wind: str = Form(""), dry: str = Form(""),
+                           no_storms: str = Form(""), travels: str = Form(""), owned: str = Form(""),
+                           packing: str = Form(""), notes: str = Form("")):
+        need(request, planner_only=True)
+        db.update(
+            "equipment", gear_id, months=",".join(sorted({m for m in months if m.isdigit()}, key=int)),
+            min_feels_like=int(min_feels_like) if min_feels_like.strip() else None,
+            max_wind=int(max_wind) if max_wind.strip() else None, dry=dry == "1", no_storms=no_storms == "1",
+            travels=travels == "1", owned=owned == "1",
+            packing=[p.strip() for p in packing.split(",") if p.strip()], notes=notes.strip())
+        return back(request, "/settings#equipment", message="Saved.")
+
+    @app.post("/settings/person")
+    def settings_person(request: Request, name: str = Form(...), identity: str = Form(""),
+                        role: str = Form("household"), password: str = Form(""), delete: int = Form(0)):
+        user = need(request, planner_only=True)
+        if delete:
+            if delete == user["id"]:
+                return back(request, "/settings#people", error="You cannot remove yourself.")
+            db.run("DELETE FROM users WHERE id = ?", [delete])
+            return back(request, "/settings#people", message="Removed.")
+        if settings.auth == "local" and password and len(password) < 8:
+            return back(request, "/settings#people", error="Use a password of at least 8 characters.")
+        db.upsert_user(name.strip(), role if role in {"planner", "household"} else "household",
+                       identity.strip() or None, auth.hash_password(password) if password else None)
+        return back(request, "/settings#people", message="Saved.")
+
+    @app.post("/settings/town")
+    def settings_town(request: Request, name: str = Form(...), region: str = Form(""), drive: str = Form(""),
+                      lat: str = Form(""), lon: str = Form("")):
+        need(request, planner_only=True)
+        try:
+            db.upsert_town(name.strip(), region.strip() or None, int(drive) if drive.strip() else None,
+                           float(lat) if lat.strip() else None, float(lon) if lon.strip() else None)
+        except ValueError:
+            return back(request, "/settings#towns", error="Drive minutes and coordinates must be numbers.")
+        return back(request, "/settings#towns", message="Saved.")
+
+    @app.post("/settings/run/{job}")
+    def settings_run(request: Request, job: str):
+        need(request, planner_only=True)
+        if job not in SCHEDULE:
+            raise HTTPException(404, "No such job.")
+        try:
+            detail = jobs.run(job)
+            db.record_job(job, f"manual:{planner.now():%Y-%m-%dT%H:%M:%S}", "ok", detail)
+        except Exception as exc:  # show the failure instead of a blank error page
+            log.exception("manual job %s failed", job)
+            db.record_job(job, f"manual:{planner.now():%Y-%m-%dT%H:%M:%S}", "failed", str(exc))
+            return back(request, "/settings#jobs", error=f"{job} failed: {exc}")
+        return back(request, "/settings#jobs", message=f"{job}: {detail}"[:300])
+
+    @app.post("/notifications/read")
+    def notifications_read(request: Request):
+        need(request, planner_only=True)
+        db.run("UPDATE notifications SET read_at = ? WHERE read_at IS NULL", [planner.now().isoformat()])
+        return back(request, request.headers.get("referer", "").replace(str(request.base_url).rstrip("/"), "")
+                    .replace(base(request), "", 1) or "/")
+
+    # --- feeds and app shell ------------------------------------------------------------------
+
+    @app.get("/calendar.ics")
+    def calendar(token: str = ""):
+        if not token or token != ics.feed_token(db):
+            raise HTTPException(403, "The calendar link is not right. Copy it again from Settings.")
+        return Response(ics.build_feed(db, settings.tz), media_type="text/calendar; charset=utf-8")
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True, "version": __version__, "ideas": int(db.value("SELECT COUNT(*) FROM ideas", default=0))}
+
+    @app.get("/api/status")
+    def status(request: Request):
+        need(request)
+        saturday = planner.this_saturday()
+        current = planner.current(saturday)
+        ok, why = claude.available()
+        return {"saturday": saturday.isoformat(), "status": current["status"] if current else
+                ("proposed" if planner.options(saturday) else "none"), "claude": ok, "claude_note": why}
+
+    @app.get("/manifest.webmanifest")
+    def manifest(request: Request):
+        b = base(request)
+        return JSONResponse({
+            "name": "Saturday Planner", "short_name": "Saturday", "id": f"{b}/", "start_url": f"{b}/",
+            "scope": f"{b}/", "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
+            "icons": [
+                {"src": f"{b}/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                {"src": f"{b}/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                {"src": f"{b}/static/icon-maskable.png", "sizes": "512x512", "type": "image/png",
+                 "purpose": "maskable"},
+            ],
+        }, media_type="application/manifest+json")
+
+    @app.get("/sw.js")
+    def service_worker():
+        return PlainTextResponse((HERE / "static" / "sw.js").read_text(encoding="utf-8"),
+                                 media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+    return app

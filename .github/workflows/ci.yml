@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.11.2"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t saturday-planner:ci .
+      - name: The image starts, serves the demo and plans without an API key
+        run: |
+          docker run -d --name demo -p 8061:8061 saturday-planner:ci sat demo --host 0.0.0.0 --port 8061
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8061/healthz && break || sleep 1; done
+          curl -fsS http://127.0.0.1:8061/plan | grep -q "Approve this one"
+          docker run --rm -e SAT_SEED_FILE=/app/src/saturday/seeds/demo.yaml -e SAT_FORECAST=off \
+            saturday-planner:ci sh -c 'sat seed && sat plan --engine' | grep -q "Nap-safe"

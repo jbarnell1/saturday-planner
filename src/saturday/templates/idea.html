@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ idea.name }} · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow"><a href="{{ base }}/ideas{% if idea.status == 'inbox' %}?status=inbox{% endif %}">Idea bank</a></p>
+<h1>{{ idea.name }}</h1>
+<p class="lede">
+  {{ idea.status|capitalize }} · from {{ {"seed": "the seed list", "manual": "quick add", "discovered": "discovery"}[idea.source] }}
+  · {% if idea.verified_on %}verified {{ idea.verified_on|day("short") }}{% else %}never verified{% endif %}
+  {% if idea.url %}· <a href="{{ idea.url }}" target="_blank" rel="noopener">their site</a>{% endif %}
+</p>
+
+<div class="actions wrap-row">
+  {% if idea.status == "inbox" %}
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="approve"><button class="btn small">Approve into the bank</button></form>
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="reject"><button class="btn small ghost">Remove</button></form>
+  {% else %}
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="verify"><button class="btn small">Stamp as verified today</button></form>
+  {% if idea.status == "active" %}
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="pause"><button class="btn small ghost">Pause</button></form>
+  {% else %}
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="activate"><button class="btn small ghost">Make active</button></form>
+  {% endif %}
+  {% if idea.status != "retired" %}
+  <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="retire"><button class="btn small ghost">Retire</button></form>
+  {% endif %}
+  {% endif %}
+</div>
+
+<form method="post" action="{{ base }}/ideas/{{ idea.id }}" class="card stack">
+  <label>Name<input name="name" required value="{{ idea.name }}" maxlength="120"></label>
+  <div class="grid-2">
+    <label>Town<input name="town" value="{{ idea.town }}" list="towns"><datalist id="towns">{% for t in towns %}<option value="{{ t.name }}">{% endfor %}</datalist></label>
+    <label>Area<input name="area" value="{{ idea.area }}" placeholder="Stops within 15 minutes of each other"></label>
+  </div>
+  <label>Address<input name="address" value="{{ idea.address }}"></label>
+  <div class="grid-2">
+    <label>Drive, minutes one way<input name="drive" type="number" min="0" value="{{ idea.drive if idea.drive is not none else '' }}" placeholder="{{ idea.drive_minutes if idea.drive_minutes is not none else 'not known' }} (the town's)"></label>
+    <label>Minutes on site<input name="minutes" type="number" min="10" value="{{ idea.minutes }}"></label>
+  </div>
+  <fieldset class="rating">
+    <legend>Who is it for</legend>
+    {% for key, label in ROLES.items() %}<label><input type="radio" name="role" value="{{ key }}" {% if idea.role == key %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+  </fieldset>
+  <fieldset class="rating">
+    <legend>Indoor or outdoor</legend>
+    {% for key in ["indoor", "outdoor", "mixed"] %}<label><input type="radio" name="setting" value="{{ key }}" {% if idea.setting == key %}checked{% endif %}><span>{{ key|capitalize }}</span></label>{% endfor %}
+  </fieldset>
+  <div class="grid-2">
+    <label>Category<input name="category" value="{{ idea.category }}" placeholder="museum, zoo, coffee, park"></label>
+    <label>Family cost at the door<span class="money-input"><span>$</span><input name="cost" type="number" min="0" step="0.01" value="{{ idea.cost if idea.cost is not none else '' }}" placeholder="not known"></span></label>
+  </div>
+  <label>Cost notes<input name="cost_notes" value="{{ idea.cost_notes }}" placeholder="2 adults and 2 children"></label>
+  <label>Hours<input name="hours" value="{{ idea.hours|hours_text }}" placeholder="daily 09:00-17:00, or Tue-Sat 10:00-17:00; Sun 12:00-17:00">
+    <small>Leave empty until checked. Unchecked hours are assumed cautiously and flagged.</small></label>
+  <fieldset class="months">
+    <legend>Months open <small>none ticked means all year</small></legend>
+    {% set open = idea.months.split(",") %}
+    {% for name in ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] %}
+    <label><input type="checkbox" name="months" value="{{ loop.index }}" {% if loop.index|string in open %}checked{% endif %}><span>{{ name }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <div class="grid-3">
+    <label>Season starts<input name="season_start" value="{{ idea.season_start or '' }}" placeholder="11-21" pattern="\d\d-\d\d"></label>
+    <label>Season ends<input name="season_end" value="{{ idea.season_end or '' }}" placeholder="12-31" pattern="\d\d-\d\d"></label>
+    <label>One-day event<input name="event_date" type="date" value="{{ idea.event_date or '' }}"></label>
+  </div>
+  <div class="grid-2">
+    <label>Equipment needed
+      <select name="equipment">
+        <option value="">None</option>
+        {% for g in equipment %}<option value="{{ g.key }}" {% if idea.equipment == g.key %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Link<input name="url" type="url" value="{{ idea.url }}"></label>
+  </div>
+  <label>Notes<textarea name="notes" rows="3">{{ idea.notes }}</textarea></label>
+  <label class="tick"><input type="checkbox" name="favorite" value="1" {% if idea.favorite %}checked{% endif %}><span>Favorite</span></label>
+  <button class="btn">Save</button>
+</form>
+
+{% if covers %}
+<h2 class="section">Covered by</h2>
+<ul class="list">
+  {% for c in covers %}<li><span class="when">{{ {"free": "Free", "half": "Half price", "price": "Set price"}[c.coverage] }}</span><span>{{ c.pass_name }}{% if not c.held %}<small>not held yet</small>{% endif %}</span></li>{% endfor %}
+</ul>
+{% endif %}
+
+<h2 class="section">Visits</h2>
+<ul class="list">
+  {% for v in visits %}<li><span class="when">{{ v.date|day("short") }}</span><span class="muted">{{ {"plan": "from a plan", "seed": "before the planner", "manual": "added by hand"}[v.source] }}</span></li>
+  {% else %}<li class="muted">Never visited. New places rank first.</li>{% endfor %}
+</ul>
+<form method="post" action="{{ base }}/ideas/{{ idea.id }}/action" class="card inline-form">
+  <input type="hidden" name="do" value="visit">
+  <label>Add a past visit<input type="date" name="visit_date" max="{{ today }}" required></label>
+  <button class="btn small ghost">Add</button>
+</form>
+{% endblock %}

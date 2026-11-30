@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest something Saturday Planner could do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The planner is kept small on purpose: one household, one outing a week, rules in code and
+        judgment from Claude. See docs/DECISIONS.md and docs/ROADMAP.md for what has been decided
+        and what is planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation, not the solution. What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like to see
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: Workarounds or other tools you have tried.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you work on it
+      options:
+        - label: I would open a pull request for this

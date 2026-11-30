@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Quick add · Saturday Planner{% endblock %}
+{% block content %}
+<p class="eyebrow">Quick add</p>
+<h1>Heard of a place?</h1>
+<p class="lede">Four fields. Price, hours and the rest can wait.</p>
+<form method="post" action="{{ base }}/add" class="card stack">
+  <label>Name
+    <input name="name" required autofocus autocomplete="off" maxlength="120" placeholder="The place or the event">
+  </label>
+  <label>Town
+    <input name="town" list="towns" autocomplete="off" maxlength="80">
+    <datalist id="towns">{% for t in towns %}<option value="{{ t }}">{% endfor %}</datalist>
+  </label>
+  <label>Link
+    <input name="url" type="url" inputmode="url" autocomplete="off" placeholder="https://">
+  </label>
+  <fieldset class="rating">
+    <legend>Who is it for</legend>
+    {% for key, label in ROLES.items() %}
+    <label><input type="radio" name="role" value="{{ key }}" {% if key == "kids" %}checked{% endif %}><span>{{ label }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <button class="btn">Save idea</button>
+</form>
+{% endblock %}

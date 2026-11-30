@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ view.saturday|day }} · Saturday Planner{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block content %}
+{% set plan = view.plan %}
+<p class="eyebrow">This Saturday{% if view.holiday %} · {{ view.holiday }}{% endif %}</p>
+<h1>{{ view.saturday|day }}</h1>
+
+{% if plan %}
+<article class="card itinerary">
+  <div class="headline">
+    <div>
+      <span class="label">Leave</span>
+      <strong class="big">{{ plan.leave|clock }}</strong>
+    </div>
+    <div>
+      <span class="label">Home by</span>
+      <strong class="big">{{ plan.home|clock }}</strong>
+    </div>
+    <div>
+      <span class="label">Cost</span>
+      <strong class="big">{{ plan.est_cost|money }}</strong>
+    </div>
+  </div>
+  {% if plan.weather_flag %}
+  <div class="notice warn">
+    <strong>Weather flag.</strong> The forecast now says: {{ plan.weather_flag }}.
+    {% if plan.backup %}
+    Backup: {{ plan.backup.stops|map(attribute="name")|join(", then ") }}.
+    {% if user.role == "planner" %}
+    <form method="post" action="{{ base }}/plan/{{ plan.id }}/backup"><button class="btn small">Switch to the backup</button></form>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+  {{ m.timeline(plan, base) }}
+  {{ m.weather(plan) }}
+  {{ m.packing(plan) }}
+  {% if plan.status == "done" %}
+  <p class="fine">Done. Spent {{ plan.actual_cost|money }}.</p>
+  {% elif past and user.role == "planner" %}
+  <a class="btn" href="{{ base }}/wrapup/{{ plan.id }}">Wrap up: spend and ratings</a>
+  {% endif %}
+</article>
+{% elif view.skipped %}
+<article class="card quiet">
+  <h2>No outing this Saturday</h2>
+  <p>A weekend at home.</p>
+</article>
+{% else %}
+<article class="card quiet coming">
+  <h2>Plan coming by {{ deadline.strftime("%A") }}</h2>
+  <p>It shows here once it has been talked over.</p>
+  {% if user.role == "planner" %}
+  <a class="btn" href="{{ base }}/plan">{% if decided_waiting %}Decided. Talk it over, then tap Discussed{% else %}Open planning{% endif %}</a>
+  {% endif %}
+</article>
+{% endif %}
+
+{% for waiting in to_wrap %}
+{% if not (plan and waiting.id == plan.id) %}
+<a class="row-link" href="{{ base }}/wrapup/{{ waiting.id }}"><span>Wrap up {{ waiting.date|day("short") }}</span><b>Log spend and ratings</b></a>
+{% endif %}
+{% endfor %}
+
+<div class="actions two">
+  <a class="btn ghost" href="{{ base }}/surprise">Surprise me</a>
+  <a class="btn ghost" href="{{ base }}/add">Quick add</a>
+</div>
+
+{% if view.upcoming %}
+<h2 class="section">Coming up</h2>
+<ul class="list">
+  {% for item in view.upcoming %}
+  <li>
+    <span class="when">{{ item.date|day("short") }}</span>
+    {% if item.plan %}
+    <span>{{ item.plan.stops|map(attribute="name")|join(" + ") }}<small>Leave {{ item.plan.leave|clock }}, home {{ item.plan.home|clock }}</small></span>
+    {% else %}
+    <span class="muted">Plan coming</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2 class="section">{{ view.saturday.strftime("%B") }}</h2>
+{{ m.meters(c) }}
+{% endblock %}

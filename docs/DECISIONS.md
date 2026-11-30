@@ -104,17 +104,23 @@ To work for a household that did not write a seed file, the planner needs a home
 drive times it can work out. Setup asks for a town or a ZIP. That is enough for planning, it
 keeps a street address out of the app entirely, and nothing about home is ever sent to Claude.
 
-Drive times come from OpenStreetMap services: Nominatim finds a town, OSRM gives the driving
-time from the middle of the home town to the middle of each town. Google's routing would be
-more exact, and it can route to a place ID, but its terms do not allow the results to be
-stored, and a drive time that cannot be kept is no use to a planner. OpenStreetMap results can
-be kept, with credit. Both public servers ask for light, non-commercial use, so the app calls
-them only when a person presses a button, never on a schedule, and both addresses are
-settings for anyone who would rather run their own.
+Drive times come from OpenStreetMap services: Nominatim finds a town, Valhalla gives the
+driving time from the middle of the home town to the middle of each town. Google's routing
+would be more exact, and it can route to a place ID, but its terms do not allow the results to
+be stored, and a drive time that cannot be kept is no use to a planner. OpenStreetMap results
+can be kept, with credit. Both public servers ask for light, fair use, so the app calls them
+only when a person presses a button, never on a schedule, at most once a second, and both
+addresses are settings for anyone who would rather run their own.
 
-A routing engine's time has no parking and no children in it, so a margin is added (15
-percent by default) and no drive is planned shorter than a floor (10 minutes). A drive time a
-person types is never overwritten. Drive times stay per town, with a per-idea override typed
+The first release (0.3.0) used OSRM and added a 15 percent margin, and the first household to
+try it said a two hour drive had come out at nearly three. OSRM's car profile drives at about
+four fifths of the speed limit: on five interstate trips with well-known times (37 to 244
+miles) it ran 23 to 31 percent long before any margin. Valhalla was within 4 percent on the
+four long trips and 16 percent on the short one, which is mostly city streets. So 0.3.1 uses
+Valhalla, one route request per town (the public server's table request stops at 150 km), and
+the margin is a setting that starts at 0: the worked-out time is the plain drive, as a maps app
+would show it, which is what a household means by a drive time. No drive is planned shorter
+than a floor (10 minutes). A drive time a person types is never overwritten. Drive times stay per town, with a per-idea override typed
 by hand: working one out per venue would need the venue's coordinates, which may not be kept
 from Google and are not in the idea bank.
 

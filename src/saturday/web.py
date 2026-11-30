@@ -703,7 +703,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             equipment=db.equipment(), presets=setup_mod.EQUIPMENT_PRESETS, people=db.users(),
             ideas=len(db.ideas(["active"])), inbox=len(db.ideas(["inbox"])), claude_ok=ok, claude_why=why,
             maps_key=bool(settings.maps_key), attribution=ATTRIBUTION,
-            can_find=bool(settings.nominatim_url), can_route=bool(settings.osrm_url),
+            can_find=bool(settings.nominatim_url), can_route=bool(settings.valhalla_url),
         )
 
     @app.post("/start/family")

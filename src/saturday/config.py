@@ -62,7 +62,7 @@ class Settings:
     ntfy_token: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
-    osrm_url: str = "https://router.project-osrm.org"
+    valhalla_url: str = "https://valhalla1.openstreetmap.de"
     public_url: str = ""
     scheduler: bool = True
     seed_file: str = ""
@@ -111,7 +111,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         ntfy_url=get("NTFY_URL").rstrip("/"),
         ntfy_token=get("NTFY_TOKEN"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
-        osrm_url=get("OSRM_URL", "https://router.project-osrm.org").rstrip("/"),
+        valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),
         scheduler=_flag(get("SCHEDULER"), True),
         seed_file=get("SEED_FILE"),

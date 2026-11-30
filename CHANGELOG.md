@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+- **Worked-out drive times were far too long.** 0.3.0 asked OSRM, which drives at about four
+  fifths of the speed limit, and then added 15 percent: a two hour drive came out at nearly
+  three. Drive times now come from Valhalla, which was within 4 percent on four long trips
+  with well-known times where OSRM ran 23 to 26 percent long.
+- **No margin unless you set one.** The worked-out time is the plain drive, as a maps app would
+  show it. "Add this percent to worked-out drive times" under Settings now starts at 0.
+- `SAT_OSRM_URL` is replaced by `SAT_VALHALLA_URL`. If you worked out drive times on 0.3.0,
+  press "Work out drive times" again.
+
 ## 0.3.0
 
 A household can now set the planner up without writing a seed file.

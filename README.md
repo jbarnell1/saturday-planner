@@ -136,10 +136,10 @@ evening or a full day.
 
 ## What leaves your server
 
-- **OpenStreetMap services (Nominatim and OSRM)**, only when you ask during setup: a town's
+- **OpenStreetMap services (Nominatim and Valhalla)**, only when you ask during setup: a town's
   name to find it, and town-level coordinates to work out the drive from home. No key. Never on
   a schedule. Point them elsewhere or switch them off with `SAT_NOMINATIM_URL` and
-  `SAT_OSRM_URL`.
+  `SAT_VALHALLA_URL`.
 - **api.weather.gov**, for forecasts: a town's coordinates and the app's name. No key. Set
   `SAT_FORECAST=off` to stop it.
 - **The Claude API**, only if you set `ANTHROPIC_API_KEY`. Prompts carry first names, ages, the
@@ -170,7 +170,7 @@ touching code. The machine settings below go in `.env`.
 | `SAT_FORECAST` | `nws` or `off` |
 | `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
-| `SAT_NOMINATIM_URL`, `SAT_OSRM_URL` | Where towns are found and drive times worked out. Empty switches one off |
+| `SAT_NOMINATIM_URL`, `SAT_VALHALLA_URL` | Where towns are found and drive times worked out. Empty switches one off |
 | `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |
 
 The full list with comments is in [.env.example](.env.example).

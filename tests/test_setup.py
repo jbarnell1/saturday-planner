@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import io
+import json
+import urllib.error
 import urllib.parse
 from datetime import date
 
@@ -26,7 +29,7 @@ SECONDS = {(41.9, -93.2): 28 * 60 + 10, (41.2, -92.5): 61 * 60, (41.6, -93.6): 0
 
 
 class FakeMaps:
-    """Stands in for Nominatim and OSRM: answers by URL, and records what was asked."""
+    """Stands in for Nominatim and Valhalla: answers by URL, and records what was asked."""
 
     def __init__(self):
         self.urls: list[str] = []
@@ -42,12 +45,12 @@ class FakeMaps:
                 return []
             return [{"name": hit[0], "display_name": f"{hit[0]}, Story County, Iowa, United States",
                      "lat": str(hit[1]), "lon": str(hit[2]), "addresstype": "city"}]
-        points = url.split("/driving/")[1].split("?")[0].split(";")[1:]
-        row = [0.0]
-        for point in points:
-            lon, lat = (float(x) for x in point.split(","))
-            row.append(SECONDS.get((round(lat, 3), round(lon, 3))))
-        return {"code": "Ok", "durations": [row]}
+        ask = json.loads(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["json"][0])
+        to = ask["locations"][1]
+        seconds = SECONDS.get((round(to["lat"], 3), round(to["lon"], 3)))
+        if seconds is None:
+            return {"error_code": 442, "error": "No path could be found for input", "status_code": 400}
+        return {"trip": {"summary": {"time": float(seconds), "length": 20.0}}}
 
 
 @pytest.fixture
@@ -75,17 +78,38 @@ def test_finding_a_town_sends_only_its_name_and_rounds_the_location(geo, maps):
 
 def test_drive_minutes_come_back_in_order_with_none_where_no_road_goes(geo, maps):
     minutes = geo.drive_minutes((41.6, -93.6), [(41.9, -93.2), (10.0, 10.0), (41.2, -92.5)])
-    assert minutes == [29, None, 61]
-    assert "/table/v1/driving/-93.60000,41.60000;-93.20000,41.90000;" in maps.urls[0]
-    assert maps.urls[0].endswith("?sources=0&annotations=duration")
+    assert minutes == [28, None, 61]
+    assert len(maps.urls) == 3, "one route per town"
+    assert maps.urls[0].startswith("https://valhalla1.openstreetmap.de/route?json=")
+    ask = json.loads(urllib.parse.parse_qs(urllib.parse.urlparse(maps.urls[0]).query)["json"][0])
+    assert ask == {"locations": [{"lat": 41.6, "lon": -93.6}, {"lat": 41.9, "lon": -93.2}],
+                   "costing": "auto", "units": "miles", "directions_type": "none"}
+    assert maps.headers[0]["X-Client-Id"] == "saturday-planner"
 
 
-def test_a_margin_is_added_and_no_drive_is_shorter_than_the_floor():
+def test_the_home_town_itself_is_no_drive_and_is_not_asked_about(geo, maps):
+    assert geo.drive_minutes((41.6, -93.6), [(41.6, -93.6)]) == [0]
+    assert maps.urls == []
+
+
+def test_a_place_too_far_to_route_is_none_and_a_real_refusal_is_an_error(settings):
+    def refuse(code):
+        def fetch(url, headers):
+            body = io.BytesIO(json.dumps({"error_code": code, "status_code": 400}).encode())
+            raise urllib.error.HTTPError(url, 400, "Bad Request", {}, body)
+        return fetch
+    assert Geo(settings, fetch=refuse(154)).drive_minutes((41.6, -93.6), [(21.3, -157.9)]) == [None]
+    with pytest.raises(GeoError, match="answered 400"):
+        Geo(settings, fetch=refuse(100)).drive_minutes((41.6, -93.6), [(41.9, -93.2)])
+
+
+def test_a_margin_can_be_added_and_no_drive_is_shorter_than_the_floor():
     assert padded(60, 15, 10) == 69 and padded(0, 15, 10) == 10 and padded(None, 15, 10) is None
+    assert padded(60, 0, 10) == 60, "no margin unless the household sets one"
 
 
 def test_lookups_can_be_switched_off(settings, maps):
-    off = Geo(dataclasses.replace(settings, nominatim_url="", osrm_url=""), fetch=maps)
+    off = Geo(dataclasses.replace(settings, nominatim_url="", valhalla_url=""), fetch=maps)
     with pytest.raises(GeoError, match="switched off"):
         off.find("Maple Falls")
     with pytest.raises(GeoError, match="switched off"):
@@ -106,9 +130,12 @@ def test_setting_home_on_an_empty_install_makes_it_the_in_town_base(empty, geo):
 def test_adding_a_town_finds_it_and_works_out_the_drive(empty, geo):
     setup.set_home(empty, geo, "Maple Falls")
     town = setup.add_town(empty, geo, "Cedar Bend, Iowa")
-    assert town["drive"] == 34, "29 minutes plus the 15 percent margin"
+    assert town["drive"] == 28, "the plain drive, with no margin by default"
     port = setup.add_town(empty, geo, "Port Ashby", region="Port Ashby metro", in_town=False)
-    assert port["region"] == "Port Ashby metro" and empty.town("Port Ashby")["drive"] == 71
+    assert port["region"] == "Port Ashby metro" and empty.town("Port Ashby")["drive"] == 61
+    empty.set_setting("drive_padding_percent", 15)
+    setup.recompute_drives(empty, geo, Rules(empty.settings()))
+    assert empty.town("Cedar Bend")["drive"] == 33, "a margin the household set is added"
     with pytest.raises(setup.SetupError, match="Nothing was found"):
         setup.add_town(empty, geo, "Nowhere At All")
 
@@ -130,7 +157,7 @@ def test_ideas_plan_on_the_worked_out_drive(db, geo, planner):
     setup.recompute_drives(db, geo, Rules(db.settings()))
     world = planner.world()
     library = next(i for i in world.ideas.values() if i.name == "Cedar Bend Public Library")
-    assert library.drive == 34
+    assert library.drive == 28
 
 
 def test_the_family_form_keeps_first_names_roles_and_birth_months_only(empty):
@@ -180,7 +207,7 @@ def test_a_new_household_can_go_from_nothing_to_a_plan(settings, clock, maps, em
                                               "born": ["", "", "2021-09"]}).text
     assert "Saved 3 people." in page
     assert "Home is Maple Falls" in client.post("/start/home", data={"q": "Maple Falls, Iowa"}).text
-    assert "34 minutes from home" in client.post("/start/town", data={"name": "Cedar Bend, Iowa"}).text
+    assert "28 minutes from home" in client.post("/start/town", data={"name": "Cedar Bend, Iowa"}).text
     assert "Nothing was found" in client.post("/start/town", data={"name": "Atlantis"}).text
     client.post("/start/rhythm", data={"monthly_budget": "120", "home_by": "12:30"})
     assert Rules(empty.settings()).monthly_budget == 120

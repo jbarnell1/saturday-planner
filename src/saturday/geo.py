@@ -1,17 +1,23 @@
 """Where home is, and how long the drive is to each town.
 
 Both come from OpenStreetMap services, which need no key and whose results may be kept:
-Nominatim finds a town from its name or a ZIP, and OSRM works out the driving time. Google's
+Nominatim finds a town from its name or a ZIP, and Valhalla works out the driving time. Google's
 routing terms do not allow its results to be stored, which is why this is not done there.
 
-Both public servers ask for light, non-commercial use, so the app only calls them when a person
-asks (setting the home town, adding a town, pressing "work out drive times"), never on a
-schedule, and keeps what comes back. Only town names and town-level coordinates are sent.
-Either address can be changed (SAT_NOMINATIM_URL, SAT_OSRM_URL) or emptied to switch it off.
+Valhalla, not OSRM: OSRM's car profile drives at about four fifths of the speed limit, and on
+five interstate trips with well-known times it ran 23 to 31 percent long. Valhalla was within
+4 percent on the four long ones (D-016).
+
+Both public servers ask for light, fair use, so the app only calls them when a person asks
+(setting the home town, adding a town, pressing "work out drive times"), never on a schedule,
+at most once a second, and keeps what comes back. Only town names and town-level coordinates
+are sent. Either address can be changed (SAT_NOMINATIM_URL, SAT_VALHALLA_URL) or emptied to
+switch it off.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -26,11 +32,16 @@ from .config import Settings
 
 log = logging.getLogger("saturday.geo")
 Fetch = Callable[[str, dict], object]
-ATTRIBUTION = "Town locations and drive times: OpenStreetMap contributors (Nominatim, OSRM)."
+ATTRIBUTION = "Town locations and drive times: OpenStreetMap contributors (Nominatim, Valhalla)."
+# Valhalla's answers for "there is no drive to that place": too far, nothing drivable near the
+# point, or no path. Anything else it refuses is a real error.
+NO_ROAD = {154, 170, 171, 441, 442, 443, 444}
 
 
 class GeoError(Exception):
-    pass
+    def __init__(self, message: str, detail: dict | None = None):
+        super().__init__(message)
+        self.detail = detail or {}
 
 
 def _http(url: str, headers: dict) -> object:
@@ -55,9 +66,14 @@ class Geo:
             time.sleep(wait)  # both public servers ask for at most one request a second
         self._last = time.monotonic()
         try:
-            return self._fetch(url, {"User-Agent": agent, "Accept": "application/json"})
+            return self._fetch(url, {"User-Agent": agent, "Accept": "application/json",
+                                     "X-Client-Id": "saturday-planner"})
         except urllib.error.HTTPError as exc:
-            raise GeoError(f"The lookup service answered {exc.code}.") from exc
+            detail: object = {}
+            with contextlib.suppress(ValueError, OSError):
+                detail = json.loads(exc.read().decode("utf-8"))
+            raise GeoError(f"The lookup service answered {exc.code}.",
+                           detail if isinstance(detail, dict) else {}) from exc
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             raise GeoError(f"The lookup service could not be reached: {exc}") from exc
 
@@ -91,24 +107,40 @@ class Geo:
 
     def drive_minutes(self, origin: tuple[float, float], places: list[tuple[float, float]]) -> list[int | None]:
         """Driving minutes from the origin to each place, in order. None where no road goes."""
-        base = self.settings.osrm_url
+        base = self.settings.valhalla_url
         if not base:
-            raise GeoError("Working out drive times is switched off (SAT_OSRM_URL is empty).")
+            raise GeoError("Working out drive times is switched off (SAT_VALHALLA_URL is empty).")
+        here = (round(origin[0], 3), round(origin[1], 3))
         out: list[int | None] = []
-        for start in range(0, len(places), 40):
-            chunk = places[start:start + 40]
-            points = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in [origin, *chunk])
-            answer = self._get(f"{base}/table/v1/driving/{points}?sources=0&annotations=duration")
-            if not isinstance(answer, dict) or answer.get("code") != "Ok":
-                raise GeoError("The routing service could not work out those drives.")
-            row = answer["durations"][0][1:]
-            out += [None if seconds is None else math.ceil(seconds / 60) for seconds in row]
+        for lat, lon in places:
+            if (round(lat, 3), round(lon, 3)) == here:
+                out.append(0)  # the home town itself: nothing to ask
+                continue
+            # One route per town. The public server's table request stops at 150 km.
+            ask = {"locations": [{"lat": origin[0], "lon": origin[1]}, {"lat": lat, "lon": lon}],
+                   "costing": "auto", "units": "miles", "directions_type": "none"}
+            query = urllib.parse.urlencode({"json": json.dumps(ask, separators=(",", ":"))})
+            try:
+                answer = self._get(f"{base}/route?{query}")
+            except GeoError as exc:
+                if exc.detail.get("error_code") in NO_ROAD:
+                    out.append(None)
+                    continue
+                raise
+            if isinstance(answer, dict) and answer.get("error_code") in NO_ROAD:
+                out.append(None)
+                continue
+            try:
+                seconds = float(answer["trip"]["summary"]["time"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise GeoError("The routing service could not work out those drives.") from exc
+            out.append(round(seconds / 60))
         return out
 
 
 def padded(minutes: int | None, percent: int, floor: int) -> int | None:
-    """A routing engine's time is door to door with no parking and no children. Add a margin,
-    and never plan on less than a few minutes even for somewhere in town."""
+    """The worked-out time is the plain drive, as a maps app would show it. A household can add
+    a margin of its own, and nothing is planned on less than a few minutes even in town."""
     if minutes is None:
         return None
     return max(floor, math.ceil(minutes * (1 + percent / 100)))

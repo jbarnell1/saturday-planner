@@ -88,7 +88,7 @@
     <form method="post" action="{{ base }}/start/drives" data-busy="Working…"><button class="btn small ghost" {{ "" if can_route and steps.home.done else "disabled" }}>Work out drive times again</button></form>
     {{ skip(steps.towns) }}
   </div>
-  <p class="fine">{{ attribution }} A margin of {{ r.drive_padding_percent }}% is added. A drive time you type under Settings is never overwritten.</p>
+  <p class="fine">{{ attribution }} {% if r.drive_padding_percent %}A margin of {{ r.drive_padding_percent }}% is added. {% endif %}A drive time you type under Settings is never overwritten.</p>
 </details>
 
 <details class="card group" id="passes" {{ "open" if steps.home.done and not steps.passes.done }}>

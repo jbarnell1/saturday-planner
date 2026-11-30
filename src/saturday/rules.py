@@ -151,6 +151,11 @@ SPECS: list[RuleSpec] = [
              "Google gives 1,000 free lookups of each kind a month. This keeps the planner under that."),
     RuleSpec("places_fresh_days", 10, "int", "Lookups", "Trust looked-up hours for this many days",
              "After that they are looked up again, and dropped if they cannot be."),
+    RuleSpec("google_drive_times", True, "bool", "Lookups", "Ask Google Maps for the drive to each linked place",
+             "Asked when plans are worked on and never saved. Needs the Routes API on the same key. Sends the "
+             "home town's location and place IDs. Places in your own town keep the town's time."),
+    RuleSpec("routes_monthly_cap", 6000, "int", "Lookups", "Drive-time lookups on Google Maps per month, at most",
+             "One for each matched place, each time they are asked. Google gives 10,000 a month free."),
     RuleSpec("price_lookup_enabled", True, "bool", "Lookups", "Let Claude search the web for admission prices",
              "For ideas with no known price. About one cent a search."),
     RuleSpec("price_lookups_per_run", 8, "int", "Lookups", "Prices to look up each week, at most"),

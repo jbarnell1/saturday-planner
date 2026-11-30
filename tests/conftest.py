@@ -36,6 +36,17 @@ class Clock:
         return self.now
 
 
+@pytest.fixture(autouse=True)
+def no_google_routes(monkeypatch):
+    """A planner made with a Maps key asks Google for drive times. In tests that must never
+    leave the machine: without a stand-in of its own, the request fails as if offline."""
+    import urllib.error
+
+    def offline(method, url, headers, body):
+        raise urllib.error.URLError("no network in tests")
+    monkeypatch.setattr("saturday.routes._http", offline)
+
+
 @pytest.fixture
 def settings(tmp_path):
     base = load({"SAT_ENV_FILE": str(tmp_path / "none.env"), "SAT_DATA_DIR": str(tmp_path)})

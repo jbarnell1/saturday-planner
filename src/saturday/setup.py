@@ -63,16 +63,24 @@ def set_family(db: DB, people: list[dict]) -> int:
     return len(family)
 
 
-def recompute_drives(db: DB, geo: Geo, rules: Rules) -> dict:
-    """Work out the drive from home to every town that has coordinates, except towns whose drive
-    time a person typed. Returns how many were updated and which have no coordinates yet."""
+def typed(town: dict) -> bool:
+    """Does this town have a drive time a person gave it (in Settings or in a seed file)?"""
+    return town["drive"] is not None and town["drive_source"] != "computed"
+
+
+def recompute_drives(db: DB, geo: Geo, rules: Rules, *, replace: bool = False) -> dict:
+    """Work out the drive from home to every town that has coordinates and no drive time of its
+    own yet, or one that was worked out before. A drive time a person typed is kept unless
+    `replace` says otherwise. Returns how many were updated, how many typed ones were kept, and
+    which towns have no coordinates yet."""
     if rules.home_lat is None or rules.home_lon is None:
         raise SetupError("Set the home town first.")
-    towns = [t for t in db.towns() if t["lat"] is not None and t["lon"] is not None
-             and t["drive_source"] != "person"]
+    located = [t for t in db.towns() if t["lat"] is not None and t["lon"] is not None]
+    towns = [t for t in located if replace or not typed(t)]
     missing = [t["name"] for t in db.towns() if t["lat"] is None or t["lon"] is None]
+    kept = len(located) - len(towns)
     if not towns:
-        return {"updated": 0, "missing": missing}
+        return {"updated": 0, "missing": missing, "kept": kept}
     try:
         minutes = geo.drive_minutes((rules.home_lat, rules.home_lon), [(t["lat"], t["lon"]) for t in towns])
     except GeoError as exc:
@@ -83,11 +91,12 @@ def recompute_drives(db: DB, geo: Geo, rules: Rules) -> dict:
         if drive is not None:
             db.upsert_town(town["name"], drive=drive, drive_source="computed")
             updated += 1
-    return {"updated": updated, "missing": missing}
+    return {"updated": updated, "missing": missing, "kept": kept}
 
 
-def set_home(db: DB, geo: Geo, query: str) -> dict:
-    """Find the home town by name or ZIP, save it as the home base, and work out every drive."""
+def set_home(db: DB, geo: Geo, query: str, *, replace: bool = False) -> dict:
+    """Find the home town by name or ZIP, save it as the home base, and work out the drive to
+    every town that has none of its own (or to all of them, with `replace`)."""
     try:
         found = geo.find(query)
     except GeoError as exc:
@@ -104,7 +113,7 @@ def set_home(db: DB, geo: Geo, query: str) -> dict:
     db.upsert_town(name, region=existing["region"] if existing else name, lat=place["lat"], lon=place["lon"])
     if before.in_town_regions == rules_mod.BY_KEY["in_town_regions"].default:
         db.set_setting("in_town_regions", [db.town(name)["region"]])
-    result = recompute_drives(db, geo, Rules(db.settings()))
+    result = recompute_drives(db, geo, Rules(db.settings()), replace=replace)
     return {**place, **result}
 
 
@@ -127,7 +136,7 @@ def add_town(db: DB, geo: Geo, name: str, *, region: str = "", in_town: bool = F
     if in_town and region not in rules.in_town_regions:
         db.set_setting("in_town_regions", [*rules.in_town_regions, region])
     drive = None
-    if rules.home_lat is not None and rules.home_lon is not None and db.town(label)["drive_source"] != "person":
+    if rules.home_lat is not None and rules.home_lon is not None and not typed(db.town(label)):
         try:
             raw = geo.drive_minutes((rules.home_lat, rules.home_lon), [(place["lat"], place["lon"])])[0]
         except GeoError as exc:

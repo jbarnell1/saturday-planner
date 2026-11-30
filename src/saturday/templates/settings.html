@@ -47,6 +47,13 @@
       {% else %}{{ maps_linked }} ideas are matched to a place. Hours are looked up each week, and for each stop when a plan is decided.{% endif %}
     </span>
   </div>
+  {% if maps_key %}
+  <p class="fine" id="drive-times">
+    {% if not drives_ok[0] %}Drive times from Google Maps are off: {{ drives_ok[1] }}. Plans use each town's drive time.
+    {% elif drives_problem %}Drive times from Google Maps: {{ drives_problem }} Where Google gave no answer, plans use the town's drive time.
+    {% else %}Drive times to matched places out of town are asked from Google Maps when plans are worked on, and never saved. {{ drives_calls }} of {{ drives_cap }} lookups used this month.{% endif %}
+  </p>
+  {% endif %}
 </section>
 
 {% for group in groups %}

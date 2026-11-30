@@ -42,6 +42,7 @@
   <p class="fine">A town or a ZIP is enough: no street address is needed, and none is ever sent to Claude. It is used to work out how long the drive is to each town.</p>
   <form method="post" action="{{ base }}/start/home" class="inline-form" data-busy="Finding…">
     <label>Town and state, or ZIP<input name="q" required placeholder="Maple Falls, Iowa" {{ "" if can_find else "disabled" }}></label>
+    {% if typed_towns %}<label class="tick"><input type="checkbox" name="replace" value="1"><span>Replace the drive times already typed in ({{ typed_towns }}) with worked-out ones</span></label>{% endif %}
     <button class="btn small" {{ "" if can_find else "disabled" }}>{{ "Change" if steps.home.done else "Find it" }}</button>
   </form>
   {% if not can_find %}<p class="fine">Finding towns by name is switched off on this install. Enter the coordinates under Settings, Home base.</p>{% endif %}
@@ -73,7 +74,7 @@
   <ul class="list">
     {% for t in towns %}
     <li><span class="when">{{ t.drive ~ " min" if t.drive is not none else "?" }}</span>
-      {% set facts = [t.region if t.region != t.name else "", "in town" if t.region in r.in_town_regions else "", "typed by you" if t.drive_source == "person" else "", "no location yet" if t.lat is none else ""]|select|list %}
+      {% set facts = [t.region if t.region != t.name else "", "in town" if t.region in r.in_town_regions else "", "worked out" if t.drive_source == "computed" else ("typed in" if t.drive is not none else ""), "no location yet" if t.lat is none else ""]|select|list %}
       <span>{{ t.name }}<small>{{ facts|join(" · ") }}</small></span></li>
     {% endfor %}
   </ul>
@@ -85,10 +86,13 @@
     <button class="btn small" {{ "" if can_find else "disabled" }}>Add town</button>
   </form>
   <div class="actions">
-    <form method="post" action="{{ base }}/start/drives" data-busy="Working…"><button class="btn small ghost" {{ "" if can_route and steps.home.done else "disabled" }}>Work out drive times again</button></form>
+    <form method="post" action="{{ base }}/start/drives" data-busy="Working…">
+      {% if typed_towns %}<label class="tick"><input type="checkbox" name="replace" value="1"><span>Also replace the {{ typed_towns }} typed in</span></label>{% endif %}
+      <button class="btn small ghost" {{ "" if can_route and steps.home.done else "disabled" }}>Work out drive times again</button>
+    </form>
     {{ skip(steps.towns) }}
   </div>
-  <p class="fine">{{ attribution }} {% if r.drive_padding_percent %}A margin of {{ r.drive_padding_percent }}% is added. {% endif %}A drive time you type under Settings is never overwritten.</p>
+  <p class="fine">{{ attribution }} {% if r.drive_padding_percent %}A margin of {{ r.drive_padding_percent }}% is added. {% endif %}A drive time that was typed in is kept unless you tick the box to replace it.{% if maps_key %} With a Google Maps key, the drive to each matched place out of town is asked from Google Maps when a plan is built.{% endif %}</p>
 </details>
 
 <details class="card group" id="passes" {{ "open" if steps.home.done and not steps.passes.done }}>

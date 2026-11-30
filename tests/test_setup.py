@@ -151,13 +151,35 @@ def test_a_drive_time_a_person_typed_is_never_recomputed(db, geo, settings, cloc
     assert "Larkspur" in result["missing"], "towns with no location are named, not guessed"
 
 
-def test_ideas_plan_on_the_worked_out_drive(db, geo, planner):
-    setup.set_home(db, geo, "Maple Falls")
+def test_drive_times_from_a_seed_file_are_kept_unless_replacing_is_asked_for(db, geo, planner):
+    typed, at_home = db.town("Cedar Bend")["drive"], db.town("Maple Falls")["drive"]
     db.upsert_town("Cedar Bend", lat=41.9, lon=-93.2)
-    setup.recompute_drives(db, geo, Rules(db.settings()))
-    world = planner.world()
-    library = next(i for i in world.ideas.values() if i.name == "Cedar Bend Public Library")
-    assert library.drive == 28
+    found = setup.set_home(db, geo, "Maple Falls")
+    assert db.town("Cedar Bend")["drive"] == typed != 28 and found["kept"] >= 1
+    assert db.town("Maple Falls")["drive"] == at_home != 10, "the seed's own time for the home town stays too"
+    library = next(i for i in planner.world().ideas.values() if i.name == "Cedar Bend Public Library")
+    assert library.drive == typed
+
+    result = setup.recompute_drives(db, geo, Rules(db.settings()), replace=True)
+    assert db.town("Cedar Bend")["drive"] == 28 and db.town("Cedar Bend")["drive_source"] == "computed"
+    assert result["kept"] == 0
+    library = next(i for i in planner.world().ideas.values() if i.name == "Cedar Bend Public Library")
+    assert library.drive == 28, "ideas plan on the worked-out drive"
+
+
+def test_the_setup_page_offers_to_replace_typed_drive_times_and_keeps_them_otherwise(db, settings, clock, maps):
+    app = create_app(settings, db=db, clock=clock)
+    app.state.geo._fetch = maps
+    client = TestClient(app, follow_redirects=True)
+    typed = db.town("Cedar Bend")["drive"]
+    assert 'name="replace"' not in client.get("/start").text, "nothing to offer while no typed town has a location"
+    db.upsert_town("Cedar Bend", lat=41.9, lon=-93.2)
+    assert "Replace the drive times already typed in (1) with worked-out ones" in client.get("/start").text
+    page = client.post("/start/home", data={"q": "Maple Falls, Iowa"}).text
+    assert "Kept the 2 drive times already typed in." in page, "the town's and the home town's own"
+    assert db.town("Cedar Bend")["drive"] == typed
+    page = client.post("/start/drives", data={"replace": "1"}).text
+    assert "Drive times worked out for 2 towns." in page and db.town("Cedar Bend")["drive"] == 28
 
 
 def test_the_family_form_keeps_first_names_roles_and_birth_months_only(empty):

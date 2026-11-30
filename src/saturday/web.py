@@ -293,6 +293,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         ok, why = claude.available()
         return page(
             request, "plan.html", user, day=day, current=current, options=options,
+            google_drives=planner.routes.working() and bool(current or options),
             c=engine.counters(world, day, include_day=True), engine_notes=planner.notes(day),
             source_note=planner.source_note(day), undecided=day == planner.this_saturday() and planner.undecided(day),
             weeks=planner.weeks_ahead(8), others=planner.other_dates(), editable=user["role"] == "planner",
@@ -703,6 +704,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             equipment=db.equipment(), presets=setup_mod.EQUIPMENT_PRESETS, people=db.users(),
             ideas=len(db.ideas(["active"])), inbox=len(db.ideas(["inbox"])), claude_ok=ok, claude_why=why,
             maps_key=bool(settings.maps_key), attribution=ATTRIBUTION,
+            typed_towns=sum(1 for t in db.towns() if setup_mod.typed(t) and t["lat"] is not None),
             can_find=bool(settings.nominatim_url), can_route=bool(settings.valhalla_url),
         )
 
@@ -714,11 +716,12 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         return start_do(request, "family", lambda: f"Saved {setup_mod.set_family(db, people)} people.")
 
     @app.post("/start/home")
-    def start_home(request: Request, q: str = Form(...)):
+    def start_home(request: Request, q: str = Form(...), replace: str = Form("")):
         def run() -> str:
-            found = setup_mod.set_home(db, geo, q)
+            found = setup_mod.set_home(db, geo, q, replace=replace == "1")
             extra = f" Drive times worked out for {found['updated']} towns." if found["updated"] else ""
-            return f"Home is {found['name']} ({found['label']}).{extra}"
+            kept = f" Kept the {found['kept']} drive times already typed in." if found["kept"] else ""
+            return f"Home is {found['name']} ({found['label']}).{extra}{kept}"
         return start_do(request, "home", run)
 
     @app.post("/start/rhythm")
@@ -755,11 +758,12 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         return start_do(request, "towns", run)
 
     @app.post("/start/drives")
-    def start_drives(request: Request):
+    def start_drives(request: Request, replace: str = Form("")):
         def run() -> str:
-            result = setup_mod.recompute_drives(db, geo, planner.rules())
+            result = setup_mod.recompute_drives(db, geo, planner.rules(), replace=replace == "1")
             missing = f" No location yet for: {', '.join(result['missing'])}." if result["missing"] else ""
-            return f"Drive times worked out for {result['updated']} towns.{missing}"
+            kept = f" Kept the {result['kept']} typed in." if result["kept"] else ""
+            return f"Drive times worked out for {result['updated']} towns.{kept}{missing}"
         return start_do(request, "towns", run)
 
     @app.post("/start/equipment")
@@ -814,6 +818,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             maps_key=bool(settings.maps_key), maps_ok=planner.places.available(),
             maps_calls=planner.places.calls_this_month(), maps_cap=r.places_monthly_cap,
             maps_linked=sum(1 for i in db.ideas(["active", "paused"]) if i.get("place_id")),
+            drives_ok=planner.routes.available(), drives_problem=planner.routes.problem,
+            drives_calls=planner.routes.asked_this_month(), drives_cap=r.routes_monthly_cap,
         )
 
     @app.post("/settings/rules")

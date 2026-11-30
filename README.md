@@ -57,7 +57,8 @@ is unavailable the rules engine plans alone.
   marked discussed. Until then it says only "Plan coming by Thursday".
 - **It looks things up so you do not have to type them in.** With a Google Maps key, opening
   hours and addresses come from Google Maps every week, including holiday hours for the coming
-  Saturday, and Google's hours for the date count as the confirmation a plan needs. Claude
+  Saturday, and Google's hours for the date count as the confirmation a plan needs. The drive
+  to each matched place out of town is asked from Google Maps when plans are worked on. Claude
   searches the web for admission prices that are missing.
 - **It learns, and you can read what it learned.** Every option and what became of it is logged.
   Notes like "outdoor plans under 45°F get turned down" need three supporting events before they
@@ -148,6 +149,9 @@ evening or a full day.
 - **Google Maps (Places API)**, only if you set `GOOGLE_MAPS_API_KEY`: the name of a place in
   your idea bank and its town, to get its opening hours and address back. The place ID is kept;
   the hours and address are a short-lived cache that is looked up again each week.
+- **Google Maps (Routes API)**, only with that key, the Routes API enabled on it and a home town
+  set: the home town's coordinates and a place ID, to get the drive time back. The answer is
+  used for planning and never saved. A setting turns it off.
 - **Web search through the Claude API**, for the admission price of ideas that have none (a
   setting, on by default when there is a key): the place's name and town.
 - **Your ntfy server**, only if you set `SAT_NTFY_URL`.
@@ -163,7 +167,7 @@ touching code. The machine settings below go in `.env`.
 | Setting | What it does |
 |---|---|
 | `ANTHROPIC_API_KEY` | A Claude API key made for the planner. Empty: the rules engine plans alone |
-| `GOOGLE_MAPS_API_KEY` | Optional. A Google Maps Platform key with Places API (New), so hours are looked up, not typed in |
+| `GOOGLE_MAPS_API_KEY` | Optional. A Google Maps Platform key with Places API (New), so hours are looked up, not typed in. Add Routes API for Google's drive times |
 | `SAT_AUTH` | `local` (accounts with passwords), `tailscale` (trust the tailnet identity header), or `none` |
 | `SAT_TZ` | The household's time zone. Schedules are read in it |
 | `SAT_SEED_FILE` | A seed file loaded into an empty database |
@@ -191,9 +195,9 @@ The full list with comments is in [.env.example](.env.example).
 ## Project status and roadmap
 
 Used by one household so far. Everything in the list above is built and tested, but it is new:
-expect rough edges. Forecasts are United States only, drive times are worked out per town and
-not per place, and the Claude jobs have run against the real API only a handful of times, not
-for real weeks yet.
+expect rough edges. Forecasts are United States only, drive times are per town unless a Google
+Maps key is set, and the Claude jobs have run against the real API only a handful of times,
+not for real weeks yet.
 The honest list is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it was built

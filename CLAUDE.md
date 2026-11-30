@@ -17,8 +17,10 @@ anything about the household that runs it. The household's own seed lives in `ho
 - `claude.py` the tools and the five jobs. `memory.py` backs Claude's memory tool with the
   learned-notes table. `learning.py` stats, notes, changelog, undo and the pattern finders.
 - `scheduler.py` what runs when. `forecast.py` api.weather.gov. `notify.py` ntfy. `ics.py` feed.
-- `places.py` Google Places lookups (hours, addresses). `geo.py` finding a town and working out
-  drive times on OpenStreetMap services. `setup.py` the first-run questionnaire (`/start`).
+- `places.py` Google Places lookups (hours, addresses). `routes.py` Google drive times to matched
+  places, asked when the world is built and held in memory only. `geo.py` finding a town and
+  working out per-town drive times on OpenStreetMap services (these are the ones stored).
+  `setup.py` the first-run questionnaire (`/start`).
 - `web.py` + `templates/` + `static/` the pages. `demo.py` the invented household for `sat demo`.
 - `db.py` holds all SQL.
 
@@ -38,6 +40,10 @@ anything about the household that runs it. The household's own seed lives in `ho
 5a. **Google Places data is a cache, not a record** (`places.py`, D-015). Store the place ID;
    keep hours and address only in the idea's `places` cache with its fetch date; never store
    coordinates; credit Google Maps where it shows. Only a place's name and town are sent.
+5b. **Google drive times are never written down** (`routes.py`, D-017). No column, setting,
+   cache table or log line may hold a duration that came from Google. They live in the
+   `Routes` object's memory for a few hours and reach the engine through `load_world(drives=)`.
+   Only the home town's coordinates and a place ID are sent.
 6. **Prompts carry first names, ages and the town. Nothing else about the family.** No address,
    no coordinates, no sign-in identities.
 7. **The API is optional.** Every job has an engine-only path; the page says when Claude was not

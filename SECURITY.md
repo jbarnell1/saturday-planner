@@ -18,7 +18,9 @@ network (for example a Tailscale tailnet) or behind a reverse proxy you trust.
 - An Anthropic API key, read from the environment and never written to the database or shown in
   the app. Keep `.env` readable only by the account that runs the app.
 - An optional Google Maps Platform key, handled the same way. Restrict it to "Places API (New)"
-  so it is useless for anything else. Only a place's name and town are sent with it.
+  and, if you want Google's drive times, "Routes API", so it is useless for anything else. A
+  place's name and town are sent to look it up; the home town's coordinates and a place ID are
+  sent to ask for a drive time.
 - First names and ages of the family, the home town, the idea bank and the outing history. No
   home address is needed and none should be entered.
 - The calendar feed is protected by a random token in its address. Treat that address like a

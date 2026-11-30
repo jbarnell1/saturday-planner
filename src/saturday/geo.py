@@ -20,7 +20,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import math
 import time
 import urllib.error
 import urllib.parse
@@ -143,4 +142,4 @@ def padded(minutes: int | None, percent: int, floor: int) -> int | None:
     a margin of its own, and nothing is planned on less than a few minutes even in town."""
     if minutes is None:
         return None
-    return max(floor, math.ceil(minutes * (1 + percent / 100)))
+    return max(floor, -(-minutes * (100 + percent) // 100))  # rounded up, in whole numbers

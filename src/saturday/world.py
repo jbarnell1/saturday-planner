@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from datetime import date
 
@@ -55,11 +56,16 @@ def load_rules(db: DB) -> Rules:
 
 
 def load_world(db: DB, today: date, forecast_fn: Callable[[str, date], Forecast | None] | None = None,
-               *, rules: Rules | None = None) -> World:
+               *, rules: Rules | None = None, drives: dict[int, int] | None = None) -> World:
+    """`drives` are minutes from home by idea id, asked from Google Maps for this build of the
+    world and not stored anywhere. They stand in for the town's drive time on those ideas."""
     rules = rules or load_rules(db)
     idea_rows = db.ideas()
     fresh = rules.places_fresh_days if rules.places_enabled else -1
     ideas = {row["id"]: to_idea(row, today, fresh) for row in idea_rows}
+    for idea_id, minutes in (drives or {}).items():
+        if idea_id in ideas:
+            ideas[idea_id] = dataclasses.replace(ideas[idea_id], drive=minutes)
     category = {i.id: i.category for i in ideas.values()}
 
     visits: dict[int, list[date]] = {}

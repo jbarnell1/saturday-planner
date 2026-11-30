@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+- **Drive times from Google Maps.** With a Google Maps key that has the Routes API enabled and
+  a home town set, the drive to each matched place out of town is asked from Google when plans
+  are worked on, so the time is for the place and not for its town. Google's terms do not allow
+  the answer to be stored, so it is not: it is held in memory for a few hours and never
+  written to the database. Places in your own town, unmatched places and ideas with a drive
+  time typed on them are left alone, and planning falls back on the town's time whenever Google
+  is not available. Settings, Google Maps lookups shows whether it is working; one setting
+  turns it off and another caps it (6,000 a month, under Google's 10,000 free).
+- **This sends something new to Google** if you already use a Maps key: the home town's
+  coordinates and place IDs. It only starts once the Routes API is enabled on the key.
+- **Typed drive times are kept.** Setting the home town no longer replaces drive times that
+  came from a seed file or were typed in. Tick the box on the setup page to replace them.
+- A margin on drive times is now worked out in whole numbers (10 percent of 50 minutes is 55,
+  not 56).
+
 ## 0.3.1
 
 - **Worked-out drive times were far too long.** 0.3.0 asked OSRM, which drives at about four

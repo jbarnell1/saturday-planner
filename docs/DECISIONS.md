@@ -129,6 +129,34 @@ memberships, equipment and people were already settings and tables; `/start` is 
 path through them, with a checklist of what is needed (family, home, a handful of ideas) and
 what is optional.
 
+## D-017 Google's drive times are asked for, used, and not kept
+
+D-016 kept Google out of drive times because its terms do not let the answers be stored. The
+first household asked the obvious question: Google is the most exact, so why not use it? The
+answer is that it can be used as long as it is not kept.
+
+- **Asked when plans are worked on.** When the planner builds its picture of the world, it asks
+  Google for the drive from the home town to each active idea that is matched to a Google
+  place, is out of town, and has no drive time typed on it. The answers go to the engine in
+  place of the town's time for those ideas. They are held in memory for up to six hours, so
+  one sitting sees the same numbers and a page view does not cost thirty requests, and they are
+  never written to the database: not on the idea, not on the town, not in a cache table. A
+  restart forgets them. A saved plan holds its own leave and arrive times, as it always has.
+- **The stored drive time is still the town's.** Typed in or worked out on OpenStreetMap. It
+  is what every unmatched idea uses, what in-town ideas use, and what planning falls back on
+  when Google refuses, is unreachable, or the month's cap is reached. Because of that fallback
+  a plan can be re-timed by a few minutes when it is rebuilt without Google.
+- **Out of town only.** Home is a town, not an address (D-016), so the origin is the middle
+  of town. For a place across town that says little; for a place an hour away it is as good as
+  a door-to-door figure.
+- **One request per place.** The route matrix would ask about them all at once, but Google's
+  no-billing demo keys may not use it, and the first household runs on one. Both are free for
+  the first 10,000 a month; the app stops itself at 6,000 (a setting) and asks four at a time.
+- **What is sent.** The home town's coordinates and a place ID. A setting turns it off.
+- **Typed times are kept.** Setting the home town used to replace every drive time that came
+  from a seed file. Now only towns with no drive time, or one worked out before, are worked
+  out; replacing typed ones is a box to tick.
+
 ## D-015 Hours come from Google Maps, prices from the web, and both are marked as such
 
 Typing in opening hours for seventy places is work nobody does, so with a Google Maps key the

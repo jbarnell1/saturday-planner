@@ -23,6 +23,7 @@ from .engine import Draft
 from .forecast import ForecastService
 from .holidays import holiday_name, holiday_weekend
 from .places import Places, PlacesError, hours_for, is_activity, is_fresh
+from .routes import Routes
 from .rules import DAYS, Rules, hhmm, minutes, parse_when
 from .world import draft_from_plan, load_rules, load_world
 
@@ -52,13 +53,15 @@ class PlanError(Exception):
 
 class Planner:
     def __init__(self, db: DB, settings: Settings, forecast: ForecastService | None = None,
-                 clock: Callable[[], datetime] | None = None, places: Places | None = None):
+                 clock: Callable[[], datetime] | None = None, places: Places | None = None,
+                 routes: Routes | None = None):
         self.db = db
         self.settings = settings
         self.forecast = forecast or ForecastService(db, settings)
         self._clock = clock or (lambda: datetime.now(settings.tz))
         set_clock(self._clock)
         self.places = places or Places(db, settings, today=lambda: self._clock().date())
+        self.routes = routes or Routes(db, settings, now=self._clock)
 
     # --- time ---------------------------------------------------------------------------------
 
@@ -77,7 +80,7 @@ class Planner:
     def world(self, *, warm: bool = True) -> engine.World:
         if warm:
             self.forecast.warm({i["town"] for i in self.db.ideas(["active"])})
-        return load_world(self.db, self.today(), self.forecast.get)
+        return load_world(self.db, self.today(), self.forecast.get, drives=self.routes.drives())
 
     # --- reading ------------------------------------------------------------------------------
 

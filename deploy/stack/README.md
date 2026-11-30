@@ -31,6 +31,11 @@ create an API key under Credentials, and restrict it to that one API. Google giv
 lookups of each kind a month and the planner stops itself at 800. Without the key, hours are
 typed in and confirmed by hand.
 
+For Google's drive times as well, enable "Routes API" on the same project and add it to the
+key's API restrictions. Nothing else changes: once home is set, the drive to each matched place
+out of town is asked from Google when plans are worked on. Settings, Google Maps lookups says
+whether it is working.
+
 ## How sign-in works here
 
 `tailscale serve` terminates HTTPS and adds a `Tailscale-User-Login` header to every request

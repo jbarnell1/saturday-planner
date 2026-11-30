@@ -52,7 +52,8 @@ class Settings:
     secret_key: str = ""
     # Claude. Empty key means the rules engine plans alone.
     api_key: str = ""
-    # Google Maps Platform key with "Places API (New)" enabled. Empty: hours are entered by hand.
+    # Google Maps Platform key with "Places API (New)" enabled, and "Routes API" for drive times.
+    # Empty: hours are entered by hand and drive times are per town.
     maps_key: str = ""
     # Forecast: "nws" (api.weather.gov, no key), "demo" (fixed, for screenshots) or "off".
     forecast: str = "nws"

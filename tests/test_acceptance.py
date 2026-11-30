@@ -596,3 +596,17 @@ def test_the_wednesday_job_leaves_options_built_by_hand_alone(planner, jobs_with
     jobs.weekly_plan()
     assert [p["id"] for p in planner.options(SAT)] == before
     assert planner.db.notifications()[0]["title"].startswith("Options ready")
+
+
+def test_tool_loops_cache_each_round_and_replies_are_plain_text(planner, user, db, claude_with):
+    planner.generate(SAT)
+    claude, client = claude_with([response(text("**Plan A** is the gentle one.\n\n- It is free.\n- It is close."))])
+    out = claude.chat(SAT, user, "which is gentler?")
+    assert client.requests[0]["cache_control"] == {"type": "ephemeral"}
+    assert "**" not in out["reply"] and "- It" not in out["reply"] and "Plan A is the gentle one." in out["reply"]
+
+
+def test_remember_says_it_was_saved_when_claude_did_not_write_the_note(planner, user, db, claude_with):
+    claude, _ = claude_with([response(text("Noted."))])
+    out = claude.chat(SAT, user, "Remember that the kids love trains")
+    assert out["reply"].endswith("Saved as a pinned note.") and db.notes()[0]["status"] == "pinned"

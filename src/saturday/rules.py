@@ -100,6 +100,10 @@ SPECS: list[RuleSpec] = [
     RuleSpec("note_min_evidence", 3, "int", "Ranking", "Events a learned note needs before it counts"),
     # Upkeep
     RuleSpec("verify_months", 6, "int", "Upkeep", "Re-verify an idea after this many months"),
+    RuleSpec("assumed_open", "09:00", "time", "Upkeep", "Unchecked indoor places: assume open from",
+             "Used until someone enters real hours. The plan is flagged, and hours must be confirmed "
+             "before it can be marked discussed."),
+    RuleSpec("assumed_close", "17:00", "time", "Upkeep", "Unchecked indoor places: assume open until"),
     RuleSpec("pass_warn_days", 60, "int", "Upkeep", "Warn this many days before a pass expires"),
     # Family, as much as planning needs and no more
     RuleSpec("home_town", "Home", "text", "Family", "Home town", "Named in prompts. Never the address."),

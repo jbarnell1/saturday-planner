@@ -632,12 +632,26 @@ def test_surprise_me_returns_open_in_town_ideas_for_right_now():
     assert engine.surprise(w, SAT, now=minutes("19:30")) == []
 
 
-def test_unverified_hours_are_assumed_cautiously_and_flagged():
+def test_unchecked_hours_come_from_the_setting_and_are_flagged():
     ideas = [idea(1, "Unchecked Museum", role="kids", cost=0, hours=None),
              idea(4, "Corner Coffee", role="adults", cost=5, minutes=40, hours={"default": ["07:00", "18:00"]})]
     option = engine.ranked(world(ideas), SAT, "saturday", "nap_safe")[0]
     museum = next(s for s in option.stops if s.idea_id == 1)
-    assert museum.hours_assumed and museum.arrive >= minutes("10:00")
+    assert museum.hours_assumed and museum.arrive >= minutes("09:00")
+    cautious = world(ideas, rules={"assumed_open": "10:00"})
+    for option in engine.ranked(cautious, SAT, "saturday", "nap_safe"):
+        museum = next(s for s in option.stops if s.idea_id == 1)
+        assert museum.hours_assumed and museum.arrive >= minutes("10:00")
+    checked = [idea(1, "Checked Museum", role="kids", cost=0, hours={"default": ["09:00", "17:00"]})]
+    assert not engine.ranked(world(checked), SAT, "saturday", "nap_safe")[0].stops[0].hours_assumed
+
+
+def test_claudes_note_file_is_read_with_or_without_the_separator_line():
+    from saturday.memory import parse
+    assert parse("evidence: 4\n---\nCoffee after the kid stop rates best.") == ("Coffee after the kid stop rates best.", 4)
+    assert parse("evidence: 1\nA Lawrence plan was turned down as too far.") == ("A Lawrence plan was turned down as too far.", 1)
+    assert parse("status: tentative\nevidence: 2\nfirst_seen: 2026-12-01\n\nTwo lines\nof text.") == ("Two lines of text.", 2)
+    assert parse("Just the note.") == ("Just the note.", None)
 
 
 def test_counters_leave_out_the_day_being_planned():

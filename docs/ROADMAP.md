@@ -15,8 +15,9 @@ It is used by one household. Expect rough edges, and tell me about them.
 - **Drive times are numbers you enter.** There is no routing service. Travel between two stops
   in different towns is estimated from the difference in their drive times from home.
 - **One household per install.** There is no notion of several families.
-- **The Claude jobs are tested against a stand-in client.** The first weeks on the real API are
-  the real test. The engine-only path is the fallback if anything is off.
+- **The Claude jobs are tested against a stand-in client on every push, and against the real API
+  only by hand.** Each has run live once (see ACCEPTANCE.md). A few real weeks are the real
+  test, and the engine-only path is the fallback if anything is off.
 - **Sign-in is simple.** Local accounts have no rate limiting and no password reset page (the
   planner sets a new password under Settings, People).
 

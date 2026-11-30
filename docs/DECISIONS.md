@@ -40,7 +40,9 @@ The planner calls the native Messages API through the official Anthropic SDK. Th
 written out by hand (not the beta tool runner) because each response's usage has to be logged
 and the cap checked before the next request. The stable prefix (instructions, house rules, idea
 bank, learned notes) is one cached system block; dates, counters and forecasts go in the user
-message so they do not break the cache.
+message so they do not break the cache. Inside a tool loop each request also turns on automatic
+caching, so the rounds before it are read from the cache: that took a chat turn from about
+$0.21 to about $0.01 in the first live runs.
 
 Models are settings: `claude-sonnet-5-5` for the weekly plan, conversation and reflection,
 `claude-haiku-5-5` for Surprise me and discovery. Thinking is left at the models' adaptive

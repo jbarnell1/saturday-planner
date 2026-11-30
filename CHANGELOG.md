@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.1
+
+Fixes from the first runs against the real API.
+
+- **Much cheaper tool loops.** Each request in a loop now caches the rounds before it. A chat
+  turn went from about $0.21 to about $0.01 and a weekly plan from about $0.10 to about $0.02.
+- **Claude is told to be economical and to write plain text.** Fewer tool calls, short replies,
+  no markdown in the planning note or the chat (and any that slips in is taken out).
+- **"Remember" saves at once and says so.** Claude writes the pinned note itself, and when it
+  does not, the app does and the reply says it was saved.
+- **Discovery files what it finds.** A run could spend its whole output limit on searching and
+  file nothing. The limit is higher and Claude files each find before the next search.
+- **Claude's notes keep their evidence count** when it writes the note file without the
+  separator line.
+- **Unchecked hours are a setting.** Indoor places nobody has checked are assumed open from
+  9:00 (it was a fixed 10:00, which ruled out every indoor morning near home). Plans still show
+  "hours not checked" and still cannot be marked discussed until the hours are confirmed.
+- The Wednesday job leaves options that were built by hand alone, and the nudge bell opens the
+  nudge list.
+- `deploy/stack/set-key.sh` stores the API key without showing it.
+
 ## 0.1.0
 
 The first release: everything in the build spec's ten steps.

@@ -29,6 +29,11 @@ The build spec ends with a list of checks. Each one is a test, so it stays true.
 ## What the tests cannot show
 
 The Claude jobs are tested against a scripted stand-in for the Anthropic client, so the tool
-loop, the validation gate, the usage log and the cap are covered, but the quality of Claude's
-picks and the exact request shapes are only proven against the real API. Check the first week's
-usage table against the spec's cost estimates.
+loop, the validation gate, the usage log and the cap are covered on every push. The request
+shapes and the quality of the picks can only be proven against the real API.
+
+That was done once by hand for 0.1.1, on a copy of a real household's database: all five jobs
+ran, caching hit on every round after the first, and the measured costs were about $0.02 for a
+weekly plan, $0.01 for a chat turn, $0.03 for reflection, $0.04 for a discovery run with five
+searches and well under a cent for Surprise me (which answered in about five seconds). Those
+are single runs, not averages: check your own usage table under Settings after the first weeks.

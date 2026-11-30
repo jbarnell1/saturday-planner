@@ -19,9 +19,8 @@ from datetime import date, timedelta
 from .holidays import month_has_holiday_weekend
 from .rules import Rules, hhmm
 
-# Hours nobody has confirmed yet. Indoor venues are assumed to open late and close early so an
-# unverified idea is planned cautiously; parks and strolls are open all day.
-ASSUMED_INDOOR = (10 * 60, 17 * 60)
+# Hours nobody has confirmed yet. Parks and strolls are taken to be open all day; indoor places
+# use the "assumed open" and "assumed close" settings.
 ASSUMED_OUTDOOR = (7 * 60, 20 * 60)
 DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 COMMITTED = {"decided", "discussed", "done"}
@@ -387,17 +386,23 @@ def open_in_month(idea: Idea, day: date) -> bool:
     return True
 
 
-def hours_on(idea: Idea, day: date) -> tuple[int, int, bool] | None:
-    """(open, close, assumed) in minutes, or None when the place is closed that day."""
+def hours_on(idea: Idea, day: date, rules: Rules | None = None) -> tuple[int, int, bool] | None:
+    """(open, close, assumed) in minutes, or None when the place is closed that day.
+
+    Hours nobody has checked are assumed from the settings and flagged. That is safe because a
+    plan cannot be marked discussed until each stop's hours are confirmed for the date.
+    """
     hours = idea.hours or {}
     key = DAY_KEYS[day.weekday()]
     if key in hours:
         span = hours[key]
     elif "default" in hours:
         span = hours["default"]
+    elif idea.setting == "outdoor":
+        return ASSUMED_OUTDOOR[0], ASSUMED_OUTDOOR[1], True
     else:
-        open_, close = ASSUMED_OUTDOOR if idea.setting == "outdoor" else ASSUMED_INDOOR
-        return open_, close, True
+        rules = rules or Rules()
+        return rules.minutes("assumed_open"), rules.minutes("assumed_close"), True
     if not span:
         return None
     return _minutes(span[0]), _minutes(span[1]), False
@@ -505,7 +510,7 @@ def ineligible(world: World, idea: Idea, day: date, window: Window, budget_left:
     if not open_in_month(idea, day):
         why.append("it is closed that month" if idea.event_date is None else "it is on another date")
     else:
-        span = hours_on(idea, day)
+        span = hours_on(idea, day, world.rules)
         if span is None:
             why.append("it is closed that day")
         else:
@@ -564,7 +569,7 @@ def schedule(world: World, day: date, window: Window, kind: str, items: list[Ide
     spans = []
     for item in items:
         if isinstance(item, Idea):
-            span = hours_on(item, day)
+            span = hours_on(item, day, r)
             if span is None:
                 return f"{item.name} is closed that day"
             spans.append(span)

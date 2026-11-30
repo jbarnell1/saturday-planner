@@ -47,12 +47,24 @@ def render(note: dict) -> str:
 
 def parse(file_text: str) -> tuple[str, int | None]:
     """File text -> (note text, evidence count if the header gives one)."""
-    head, sep, body = file_text.partition("\n---\n")
-    if not sep:
-        head, body = "", file_text
-    match = re.search(r"^evidence:\s*(\d+)\s*$", head, re.MULTILINE)
-    text = " ".join(line.strip() for line in body.strip().splitlines() if line.strip())
-    return text, int(match.group(1)) if match else None
+    # Header lines come first, with or without the --- line under them.
+    evidence = None
+    body: list[str] = []
+    in_header = True
+    for line in file_text.splitlines():
+        stripped = line.strip()
+        if in_header:
+            match = re.match(r"^(status|evidence|first_seen|last_seen)\s*:\s*(.*)$", stripped, re.IGNORECASE)
+            if match:
+                if match.group(1).lower() == "evidence" and match.group(2).strip().isdigit():
+                    evidence = int(match.group(2))
+                continue
+            if stripped in {"---", ""}:
+                continue
+            in_header = False
+        if stripped:
+            body.append(stripped)
+    return " ".join(body), evidence
 
 
 class Memory:

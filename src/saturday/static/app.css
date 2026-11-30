@@ -428,3 +428,5 @@ tbody th small, td small { display: block; font-weight: 400; font-size: .76rem; 
 .hours-note.ok { color: var(--green); font-weight: 600; }
 .maps p { margin-bottom: 6px; }
 .maps .actions { margin: 10px 0 0; align-items: center; }
+.maps .lookup { display: flex; gap: 8px; flex: 1 1 100%; align-items: center; }
+.maps .lookup input[name=search_as] { margin-top: 0; flex: 1; min-width: 0; }

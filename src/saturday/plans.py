@@ -22,7 +22,7 @@ from .db import DB, now, set_clock
 from .engine import Draft
 from .forecast import ForecastService
 from .holidays import holiday_name, holiday_weekend
-from .places import Places, PlacesError, hours_for, is_fresh
+from .places import Places, PlacesError, hours_for, is_activity, is_fresh
 from .rules import DAYS, Rules, hhmm, minutes, parse_when
 from .world import draft_from_plan, load_rules, load_world
 
@@ -320,7 +320,8 @@ class Planner:
                 continue
             cache = idea["places"] if isinstance(idea.get("places"), dict) else None
             asked_today = bool(cache) and cache.get("fetched_on") == today.isoformat()
-            if can_ask and not asked_today and (idea.get("place_id") or not cache):
+            if can_ask and not asked_today and (idea.get("place_id") or
+                                                (not cache and not is_activity(idea["name"]))):
                 try:
                     cache = self.places.refresh(idea)
                 except PlacesError as exc:

@@ -547,7 +547,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         return back(request, f"/ideas/{idea_id}", message="Saved.")
 
     @app.post("/ideas/{idea_id}/action")
-    def idea_action(request: Request, idea_id: int, do: str = Form(...), visit_date: str = Form("")):
+    def idea_action(request: Request, idea_id: int, do: str = Form(...), visit_date: str = Form(""),
+                    search_as: str = Form("")):
         need(request, planner_only=True)
         idea = db.idea(idea_id)
         if not idea:
@@ -570,14 +571,15 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             message = "Visit added."
         elif do == "lookup":
             try:
-                cache = planner.places.refresh(idea)
+                cache = planner.places.refresh(idea, search_as=search_as.strip()[:120])
             except PlacesError as exc:
                 return back(request, f"/ideas/{idea_id}", error=str(exc))
-            message = ("Found on Google Maps." if cache.get("matched")
+            message = (f"Linked to {cache.get('name')} on Google Maps." if cache.get("matched")
                        else "Google Maps has no clear match for that name and town.")
         elif do == "unlink":
-            db.update_idea(idea_id, place_id=None, places=None)
-            message = "Unlinked. Its own hours are used again."
+            db.update_idea(idea_id, place_id=None,
+                           places={"matched": False, "blocked": True, "fetched_on": today})
+            message = "Unlinked. It will not be linked again unless you look it up yourself."
         else:
             raise HTTPException(400, "Unknown action.")
         return back(request, f"/ideas/{idea_id}", message=message)

@@ -38,13 +38,19 @@
   <p class="fine">Looked up {{ looked_up.fetched_on|day("short") }}. {{ "These hours are used for planning, ahead of the ones typed in below." if looked_up_fresh else "Too old to plan on: it is looked up again each week." }} Source: Google Maps.</p>
   {% elif looked_up and looked_up.expired %}
   <p class="fine">Linked to a place on Google Maps. Its hours are looked up again each week.</p>
+  {% elif looked_up and looked_up.blocked %}
+  <p class="fine">Unlinked by you. It stays unlinked unless you look it up below. The hours typed in further down are used.</p>
   {% elif looked_up %}
-  <p class="fine">Google Maps had no clear match for this name and town on {{ looked_up.fetched_on|day("short") }}. That is normal for a stroll or a loop. The hours below are used.</p>
+  <p class="fine">Google Maps had no clear match for this name and town on {{ looked_up.fetched_on|day("short") }}. That is normal for a stroll or a loop. The hours typed in further down are used. If it is one particular place, search for it by its own name below.</p>
   {% else %}
   <p class="fine">Not looked up yet. {{ "" if maps_ok else "Lookups are not available right now (see Settings)." }}</p>
   {% endif %}
   <div class="actions">
-    <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action" data-busy="Looking…"><input type="hidden" name="do" value="lookup"><button class="btn small ghost" {{ "" if maps_ok else "disabled" }}>Look up now</button></form>
+    <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action" data-busy="Looking…" class="lookup">
+      <input type="hidden" name="do" value="lookup">
+      <input name="search_as" placeholder="Search as (optional), e.g. the venue's own name" aria-label="Search Google Maps as" maxlength="120">
+      <button class="btn small ghost" {{ "" if maps_ok else "disabled" }}>Look up now</button>
+    </form>
     {% if idea.place_id %}
     <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="unlink"><button class="mini">Not the right place: unlink</button></form>
     {% endif %}

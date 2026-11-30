@@ -26,10 +26,14 @@ from .rules import Rules, hhmm
 log = logging.getLogger("saturday.places")
 BASE = "https://places.googleapis.com/v1"
 FIELDS = ("id,displayName,formattedAddress,businessStatus,regularOpeningHours,currentOpeningHours,"
-          "websiteUri,googleMapsUri")
+          "websiteUri,googleMapsUri,primaryType,types")
 GOOGLE_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]  # Google counts from Sunday
-FILLER = {"the", "and", "of", "at", "in", "a", "stroll", "loop", "walk", "ride", "paddle", "trail",
-          "downtown", "new", "plus", "nearest", "shops", "shop", "center", "centre"}
+FILLER = {"the", "and", "of", "at", "in", "a", "an", "co", "inc", "llc", "ltd"}
+# An idea named for something you do, not somewhere you go, has no one place to look up.
+ACTIVITIES = {"stroll", "loop", "walk", "paddle"}
+# Google answers some searches with the town or the district itself. That is not a venue.
+AREAS = {"locality", "sublocality", "neighborhood", "political", "route", "postal_code",
+         "administrative_area_level_1", "administrative_area_level_2", "administrative_area_level_3"}
 Fetch = Callable[[str, str, dict, dict | None], dict]
 
 
@@ -44,17 +48,49 @@ def _http(method: str, url: str, headers: dict, body: dict | None) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
+def _word_list(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in FILLER and len(w) > 1]
+
+
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in FILLER and len(w) > 1}
+    return set(_word_list(text))
 
 
-def same_place(idea_name: str, google_name: str) -> bool:
-    """Is Google's top result the place the idea means? At least half of the shorter name's
-    words must appear in the other. "Thrift loop" will not match a particular thrift store."""
-    a, b = _words(idea_name), _words(google_name)
-    if not a or not b:
+def venue_part(idea_name: str) -> str:
+    """The part of an idea's name that names the venue: "Kaleidoscope, Crown Center" is
+    Kaleidoscope, and "Atchison: Amelia Earhart Hangar Museum" is the museum."""
+    name = idea_name.split(":", 1)[1] if ":" in idea_name else idea_name
+    return name.split(",", 1)[0].strip()
+
+
+def is_activity(idea_name: str) -> bool:
+    return bool(_words(idea_name) & ACTIVITIES)
+
+
+def same_place(idea_name: str, google_name: str, types: list[str] | None = None,
+               primary_type: str = "") -> bool:
+    """Is Google's result the place the idea means? It is better to miss than to link wrongly:
+    a wrong link plans on some other place's hours.
+
+    - An idea named for an activity ("Thrift loop", "Main Street stroll") is never linked.
+    - A result that is a town or a district, not a venue, is never accepted.
+    - Otherwise one name must contain the other: either every word of the idea's venue name is
+      in Google's name ("Watkins Museum of History" in "Watkins Community Museum-History"), or
+      every word of Google's name is in the idea's and it covers at least half of the venue
+      name, or starts the same way and is not a park standing in for something inside it.
+    """
+    if is_activity(idea_name) or set(types or []) & AREAS or primary_type in AREAS:
         return False
-    return len(a & b) / min(len(a), len(b)) >= 0.5
+    whole, venue, google = _word_list(idea_name), _word_list(venue_part(idea_name)), _word_list(google_name)
+    if not venue or not google:
+        return False
+    if set(venue) <= set(google):
+        return True
+    if set(google) <= set(whole):
+        if len(set(google)) / len(set(venue)) >= 0.5:
+            return True
+        return google[0] == whole[0] and primary_type != "park"
+    return False
 
 
 def _span(open_point: dict, close_point: dict | None) -> list[str]:
@@ -197,33 +233,42 @@ class Places:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             raise PlacesError(f"Google Maps could not be reached: {exc}") from exc
 
-    def search(self, name: str, town: str, near: tuple[float, float] | None = None) -> dict | None:
-        """The best match for a place by name and town, or None."""
+    def search(self, name: str, town: str, near: tuple[float, float] | None = None, *,
+               trust: bool = False) -> dict | None:
+        """The best match for a place by name and town, or None. With trust, Google's top result
+        is taken as it is: that is for a person who typed the search and will see what it found."""
         body: dict = {"textQuery": f"{name}, {town}".strip(", "), "pageSize": 3}
         if near:
             body["locationBias"] = {"circle": {"center": {"latitude": near[0], "longitude": near[1]},
                                                "radius": 40000.0}}
         mask = ",".join(f"places.{f}" for f in FIELDS.split(","))
         places = self._call("text-search", "POST", f"{BASE}/places:searchText", mask, body).get("places") or []
-        return next((p for p in places if same_place(name, (p.get("displayName") or {}).get("text", ""))), None)
+        if trust:
+            return places[0] if places else None
+        return next((p for p in places
+                     if same_place(name, (p.get("displayName") or {}).get("text", ""), p.get("types"),
+                                   p.get("primaryType", ""))), None)
 
     def details(self, place_id: str) -> dict:
         return self._call("place-details", "GET", f"{BASE}/places/{place_id}", FIELDS)
 
     # --- ideas --------------------------------------------------------------------------------
 
-    def refresh(self, idea: dict) -> dict:
-        """Look one idea up and save what came back. Returns the new cache."""
+    def refresh(self, idea: dict, search_as: str = "") -> dict:
+        """Look one idea up and save what came back. Returns the new cache.
+
+        `search_as` is a person's own search words ("Alma Creamery") for an idea Google would
+        not otherwise match: the top result is linked and shown, and can be unlinked."""
         today = self._today()
-        if idea.get("place_id"):
+        if idea.get("place_id") and not search_as:
             place = self.details(idea["place_id"])
         else:
             town = self.db.town(idea["town"]) if idea["town"] else None
             near = (town["lat"], town["lon"]) if town and town["lat"] is not None else None
-            place = self.search(idea["name"], idea["town"], near)
+            place = self.search(search_as or idea["name"], idea["town"], near, trust=bool(search_as))
         if not place:
             cache = {"fetched_on": today.isoformat(), "matched": False}
-            self.db.update_idea(idea["id"], places=cache)
+            self.db.update_idea(idea["id"], places=cache, place_id=None)
             return cache
         cache = snapshot(place, today)
         fields: dict = {"place_id": place.get("id") or idea.get("place_id"), "places": cache}

@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from . import engine
 from .claude import Claude
 from .notify import Notifier
-from .places import PlacesError
+from .places import PlacesError, is_activity
 from .plans import Planner, clock_label
 from .rules import DAYS, parse_when
 
@@ -170,6 +170,8 @@ class Jobs:
                 cache = idea["places"] if isinstance(idea.get("places"), dict) else None
                 if cache and cache.get("fetched_on") == today.isoformat():
                     continue
+                if not idea.get("place_id") and ((cache or {}).get("blocked") or is_activity(idea["name"])):
+                    continue  # a person unlinked it, or it is a stroll or a loop with no one place
                 if cache and not cache.get("matched") and not idea.get("place_id") and \
                         (today - date.fromisoformat(cache["fetched_on"])).days < 30:
                     continue  # Google had no match last time: ask again next month, not every week

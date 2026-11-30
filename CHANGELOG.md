@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3
+
+Fixes from the first live run of the Google Maps lookups.
+
+- **Stricter matching.** The first run linked about ten ideas to the wrong place: a thrift loop
+  to one thrift store, a street stroll to a candy shop, an evening lights event to the zoo's
+  daytime hours, a train ride to the town it leaves from. Activities are no longer linked at
+  all, towns and districts are never accepted, and one name must contain the other.
+- **Search by the venue's own name.** On an idea's page, "Search as" links whatever Google
+  finds for words you type, for an idea whose name does not match its venue.
+- **Unlinking sticks.** An idea you unlink is not linked again by the weekly job.
+
 ## 0.2.2
 
 - A price found online is looked up again after a child's birthday (admission is priced by

@@ -58,9 +58,10 @@ class FakeGoogle:
         self.calls: list[tuple] = []
 
     def add(self, place_id: str, name: str, *, weekly: dict | None = None, dated: dict | None = None,
-            status: str = "OPERATIONAL") -> None:
+            status: str = "OPERATIONAL", types: list[str] | None = None) -> None:
         self.places[place_id] = {
             "id": place_id, "displayName": {"text": name}, "formattedAddress": f"1 Main St, {name}",
+            "types": types or ["point_of_interest"], "primaryType": (types or ["point_of_interest"])[0],
             "businessStatus": status, "googleMapsUri": f"https://maps.google.com/?cid={place_id}",
             **({"regularOpeningHours": weekly} if weekly else {}),
             **({"currentOpeningHours": dated} if dated else {}),
@@ -121,11 +122,26 @@ def test_dated_hours_know_a_holiday_closure_and_only_reach_a_week():
     assert (TODAY + timedelta(days=7)).isoformat() not in dated and len(dated) == 7
 
 
-def test_a_generic_idea_does_not_match_a_particular_shop():
-    assert same_place("Kaleidoscope, Crown Center", "Kaleidoscope")
+def test_a_venue_is_matched_by_its_own_name_with_or_without_its_area():
+    assert same_place("Paper Studio, Ashby Center", "Paper Studio")
+    assert same_place("Larkspur: Hills Discovery Center", "Hills Discovery Center")
     assert same_place("Cedar U Natural History Museum", "Cedar University Natural History Museum")
-    assert not same_place("Thrift loop", "Goodwill Store")
-    assert not same_place("New coffee shop plus the nearest playground", "Starbucks")
+    assert same_place("Watson Museum of History", "Watson Community Museum-History")
+    assert same_place("Science Hall, Grand Station", "Science Hall at Grand Station")
+    assert same_place("Grand Station model train gallery", "Model Train Gallery")
+    assert same_place("KidZone at the County Museum, Port Ashby", "KidZone", ["museum"], "museum")
+
+
+def test_it_is_better_to_miss_than_to_link_the_wrong_place():
+    # Each of these is a wrong link the first live run made.
+    assert not same_place("Thrift loop", "Major Thrift - Maple Falls"), "an activity, not one shop"
+    assert not same_place("New coffee shop plus the nearest playground", "Sparrow Coffee Co")
+    assert not same_place("Front Street stroll", "Front Street Soda & Sweets")
+    assert not same_place("College Row stroll", "College Row", ["neighborhood", "political"])
+    assert not same_place("Zoo Lights", "Maple Falls Zoo"), "an evening event is not the zoo's day hours"
+    assert not same_place("Hollis: Valley Railway train rides", "Hollis", ["locality", "political"], "locality")
+    assert not same_place("Gage Hollow mini-train and carousel", "Gage Hollow", ["park"], "park")
+    assert not same_place("Riverfront walk", "Riverfront Park")
 
 
 # --- looking an idea up ---------------------------------------------------------------------------
@@ -393,7 +409,7 @@ def test_the_idea_page_shows_what_google_maps_said_and_can_unlink_it(db, setting
     zoo = idea(db, "maple-falls-zoo")
     assert "Not looked up yet" in client.get(f"/ideas/{zoo['id']}").text
     page = client.post(f"/ideas/{zoo['id']}/action", data={"do": "lookup"}).text
-    assert "Found on Google Maps" in page and "Source: Google Maps" in page and "Sat 09:00-17:00" in page
+    assert "Linked to Maple Falls Zoo on Google Maps." in page and "Source: Google Maps" in page and "Sat 09:00-17:00" in page
     assert "of 800 this month" in client.get("/settings").text
     client.post(f"/ideas/{zoo['id']}/action", data={"do": "unlink"})
     assert idea(db, "maple-falls-zoo")["place_id"] is None
@@ -436,3 +452,31 @@ def test_a_found_price_is_looked_up_again_after_a_childs_birthday_or_when_old(db
     assert price_is_stale(recent, date(2027, 9, 14), rules)
     typed = idea(db, "maple-falls-zoo")
     assert not price_is_stale(typed, date(2030, 1, 1), rules), "a price a person typed is left alone"
+
+
+def test_a_person_can_search_by_the_venues_own_name_and_unlinking_sticks(db, settings, clock, google):
+    with_key = dataclasses.replace(settings, maps_key="test-maps-key")
+    app = create_app(with_key, db=db, clock=clock)
+    app.state.planner.places._fetch = google
+    google.add("p-creamery", "Hollis Creamery", weekly=regular(sat=("08:00", "19:00")), dated=week(("08:00", "19:00")))
+    client = TestClient(app, follow_redirects=True)
+    drive = idea(db, "hollis-creamery")
+    page = client.post(f"/ideas/{drive['id']}/action", data={"do": "lookup", "search_as": "Hollis Creamery"}).text
+    assert "Linked to Hollis Creamery on Google Maps." in page
+    assert idea(db, "hollis-creamery")["place_id"] == "p-creamery"
+    page = client.post(f"/ideas/{drive['id']}/action", data={"do": "unlink"}).text
+    assert "Unlinked by you" in page
+    after = idea(db, "hollis-creamery")
+    assert after["place_id"] is None and after["places"]["blocked"] is True
+    calls = len(google.calls)
+    Jobs(app.state.planner, app.state.claude, Notifier(db, with_key)).verify()
+    asked = [c[3]["textQuery"] for c in google.calls[calls:] if c[3]]
+    assert not any("Hollis creamery" in q for q in asked), "an unlinked idea is not looked up again"
+    assert idea(db, "hollis-creamery")["place_id"] is None
+
+
+def test_the_weekly_job_spends_no_lookup_on_a_stroll_or_a_loop(mapped, db, google, settings):
+    db.set_setting("price_lookup_enabled", False)
+    Jobs(mapped, Claude(mapped, settings), Notifier(db, settings)).verify()
+    asked = [c[3]["textQuery"] for c in google.calls if c[3]]
+    assert asked and not any("stroll" in q.lower() or "loop" in q.lower() or "paddle" in q.lower() for q in asked)

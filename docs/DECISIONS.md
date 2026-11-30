@@ -114,9 +114,15 @@ stop when a plan is decided. Three choices follow from that.
   holidays included) now count as that confirmation when they cover the stop. A weekly pattern
   alone does not, a stop Google says is closed stays unconfirmed with the reason, and a person
   can always confirm or override. One setting turns the automatic part off.
-- **Matching.** Google's top result is accepted only when its name shares at least half of the
-  shorter name's words with the idea's. "Thrift loop" will not be linked to a thrift store. A
-  miss is remembered for a month, and a wrong link can be removed on the idea's page.
+- **Matching.** A wrong link plans on some other place's hours, so it is better to miss than
+  to link wrongly. An idea named for an activity (a stroll, a loop, a walk, a paddle) is never
+  linked. A result that is a town or a district is never accepted. Otherwise one name must
+  contain the other: the idea's venue name inside Google's, or Google's inside the idea's when
+  it covers at least half of it (or starts the same way and is not a park standing in for
+  something inside the park). The first live run, with a looser rule, linked a thrift loop to
+  one thrift store and a street stroll to a candy shop; those cases are now tests. A miss is
+  remembered for a month. On an idea's page a person can search by the venue's own name, and
+  unlinking sticks.
 
 Maps data has no admission prices, so those come from a web search by Claude, for ideas with
 no price. Claude reports the posted price for an adult and for each child; the app adds up the

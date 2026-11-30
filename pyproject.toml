@@ -1,6 +1,6 @@
 [project]
 name = "saturday-planner"
-version = "0.2.1"
+version = "0.2.2"
 description = "Proposes a family outing for each Saturday by Wednesday morning: a rules engine keeps every plan inside the house rules, Claude adds the judgment."
 readme = "README.md"
 license = "AGPL-3.0-or-later"

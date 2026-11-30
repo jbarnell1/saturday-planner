@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - A price found online is looked up again after a child's birthday (admission is priced by
   age) and when it is older than the re-verify span.
+- A new icon: the sun and map on forest green, as a rounded app icon. The home-screen icon,
+  the repo logo and the social preview now match.
 
 ## 0.2.1
 

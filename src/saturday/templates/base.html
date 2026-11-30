@@ -8,7 +8,7 @@
   <title>{% block title %}Saturday Planner{% endblock %}</title>
   <link rel="manifest" href="{{ base }}/manifest.webmanifest">
   <link rel="icon" href="{{ base }}/static/icon-192.png">
-  <link rel="apple-touch-icon" href="{{ base }}/static/icon-192.png">
+  <link rel="apple-touch-icon" href="{{ base }}/static/icon-maskable.png">
   <link rel="stylesheet" href="{{ base }}/static/app.css?v={{ version }}">
 </head>
 {% set here = path[base|length:] if base and path.startswith(base) else path %}

@@ -20,5 +20,6 @@ fresh demo each time. Phone shots are 390x844 and the desktop shot is 1440x900, 
 ## The logo
 
 `docs/brand/` holds the logo, generated with an image model from a written description (a
-smiling sun rising over a folded map) and cut to size. The app icons in
-`src/saturday/static/` are the same image.
+smiling sun rising over a folded map, on forest green) and cut to a rounded app icon. The app
+icons in `src/saturday/static/` are the same image: rounded for browsers, and a full square
+(`icon-maskable.png`) for phones that cut their own shape.

@@ -82,7 +82,8 @@ class Jobs:
             self.notifier.send("options", f"No outing this Saturday ({day:%b %d})", reason or "Blacked out.",
                                path="/plan", dedupe=f"options:{day}")
             return "blackout: no outing"
-        result = self.claude.weekly_plan(day)
+        # Options someone already built by hand this week are left alone.
+        result = {"used": True, "note": ""} if planner.options(day) else self.claude.weekly_plan(day)
         options = planner.options(day)
         lines = [f"{'Nap-safe' if p['kind'] == 'nap_safe' else 'Nap-stretch'}: "
                  f"{' + '.join(s['name'] for s in p['stops'])} (${p['est_cost']:.0f}, home "
@@ -93,7 +94,7 @@ class Jobs:
             "options", f"Options ready for Saturday {day:%b %d}" if options else f"No options fit Saturday {day:%b %d}",
             "\n".join(lines) or "Nothing in the idea bank fits. Add ideas or check the budget.",
             path="/plan", dedupe=f"options:{day}")
-        return f"{len(options)} options, Claude {'used' if result['used'] else 'not used'}"
+        return f"{len(options)} options. {result['note'] or 'Options were already on the table.'}"[:300]
 
     def undecided(self) -> str:
         planner = self.planner

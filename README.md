@@ -180,7 +180,7 @@ The honest list is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 This project was built with heavy help from Claude Code, from a written build spec, in the open
 about that. The rules engine is plain Python with a test for every house rule, and the spec's
-acceptance checks are tests too ([docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)): 135 tests, no network
+acceptance checks are tests too ([docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)): more than 130 tests, no network
 needed, run on every push along with a Docker build and a secret scan.
 
 ## Contributing

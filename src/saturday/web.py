@@ -797,10 +797,10 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
 
     @app.post("/notifications/read")
     def notifications_read(request: Request):
+        """The bell: mark the nudges as read and show them."""
         need(request, planner_only=True)
         db.run("UPDATE notifications SET read_at = ? WHERE read_at IS NULL", [planner.now().isoformat()])
-        return back(request, request.headers.get("referer", "").replace(str(request.base_url).rstrip("/"), "")
-                    .replace(base(request), "", 1) or "/")
+        return back(request, "/settings#jobs")
 
     # --- feeds and app shell ------------------------------------------------------------------
 

@@ -587,3 +587,12 @@ def test_the_calendar_feed_lists_discussed_plans_only(planner, user, db, setting
     planner.discuss(plan["id"], user["id"])
     feed = build_feed(db, settings.tz)
     assert feed.count("BEGIN:VEVENT") == 1 and "DTSTART:20270306T" in feed and "Home by" in feed
+
+
+def test_the_wednesday_job_leaves_options_built_by_hand_alone(planner, jobs_with):
+    planner.generate(SAT)
+    before = [p["id"] for p in planner.options(SAT)]
+    jobs, _ = jobs_with()
+    jobs.weekly_plan()
+    assert [p["id"] for p in planner.options(SAT)] == before
+    assert planner.db.notifications()[0]["title"].startswith("Options ready")

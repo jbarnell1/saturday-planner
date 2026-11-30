@@ -165,12 +165,22 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 JSON_COLUMNS = {
     "hours", "modes", "packing", "dates", "forecast", "reasons", "flags", "idea_ids", "attrs",
-    "effect", "evidence", "tool_calls", "before", "after", "data",
+    "effect", "evidence", "tool_calls", "before", "after", "data", "places",
 }
+# Columns added after 0.1.0. Applied to old and new databases alike, so nothing needs migrating by hand.
+MIGRATIONS = [
+    ("ideas", "place_id", "TEXT"),            # the Google Maps place this idea is, once matched
+    ("ideas", "places", "TEXT"),              # a short-lived cache of what Places said (hours, address)
+    ("ideas", "cost_source", "TEXT NOT NULL DEFAULT ''"),
+    ("ideas", "cost_checked_on", "TEXT"),
+    ("stops", "confirmed_by", "TEXT NOT NULL DEFAULT ''"),
+    ("stops", "hours_note", "TEXT NOT NULL DEFAULT ''"),
+]
 IDEA_FIELDS = [
     "key", "name", "town", "area", "address", "drive", "role", "category", "cost", "cost_notes",
     "equipment", "equipment_mode", "setting", "months", "season_start", "season_end", "event_date",
     "hours", "minutes", "url", "status", "source", "verified_on", "favorite", "notes",
+    "place_id", "places", "cost_source", "cost_checked_on",
 ]
 
 
@@ -219,6 +229,10 @@ class DB:
         self._memory = sqlite3.connect(":memory:", check_same_thread=False) if self.path == ":memory:" else None
         with self.conn() as c:
             c.executescript(SCHEMA)
+            for table, column, ddl in MIGRATIONS:
+                have = {row[1] for row in c.execute(f"PRAGMA table_info({table})")}
+                if column not in have:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
     @contextmanager
     def conn(self):

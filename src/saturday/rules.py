@@ -120,6 +120,8 @@ SPECS: list[RuleSpec] = [
     RuleSpec("wrapup_at", "sun 09:00", "when", "Schedule", "Remind about wrap-up"),
     RuleSpec("reflect_at", "sun 21:00", "when", "Schedule", "Reflection"),
     RuleSpec("discover_at", "mon 07:00", "when", "Schedule", "Discovery"),
+    RuleSpec("verify_at", "tue 05:00", "when", "Schedule", "Look up hours and prices",
+             "Before Wednesday's options, so they are built on this week's hours."),
     RuleSpec("summary_at", "1 08:00", "when", "Schedule", "Monthly summary",
              "Day of the month, then the time."),
     # Claude
@@ -133,6 +135,18 @@ SPECS: list[RuleSpec] = [
     RuleSpec("web_search_max_uses", 5, "int", "Claude", "Web searches per discovery run"),
     RuleSpec("discovery_enabled", False, "bool", "Claude", "Run discovery each week",
              "Needs web search switched on for the API account."),
+    # Looking things up, so nobody has to type them in
+    RuleSpec("places_enabled", True, "bool", "Lookups", "Look up hours and addresses on Google Maps",
+             "Needs GOOGLE_MAPS_API_KEY. Only the place name and its town are sent."),
+    RuleSpec("places_auto_confirm", True, "bool", "Lookups", "Google's hours for the date count as confirmed",
+             "Off: a person still taps to confirm each stop's hours before a plan is marked discussed."),
+    RuleSpec("places_monthly_cap", 800, "int", "Lookups", "Google Maps lookups per month, at most",
+             "Google gives 1,000 free lookups of each kind a month. This keeps the planner under that."),
+    RuleSpec("places_fresh_days", 10, "int", "Lookups", "Trust looked-up hours for this many days",
+             "After that they are looked up again, and dropped if they cannot be."),
+    RuleSpec("price_lookup_enabled", True, "bool", "Lookups", "Let Claude search the web for admission prices",
+             "For ideas with no known price. About one cent a search."),
+    RuleSpec("price_lookups_per_run", 8, "int", "Lookups", "Prices to look up each week, at most"),
     RuleSpec("prices", {
         "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_read": 0.10, "cache_write": 2.5},
         "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},

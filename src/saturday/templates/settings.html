@@ -36,6 +36,19 @@
   {% endif %}
 </section>
 
+<section class="card" id="lookups">
+  <h2>Google Maps lookups</h2>
+  <div class="meter wide">
+    <strong>{{ maps_calls }} <small>of {{ maps_cap }} this month</small></strong>
+    <span class="bar"><i style="width: {{ [(maps_calls / maps_cap * 100) if maps_cap else 100, 100]|min|round|int }}%"></i></span>
+    <span class="fine">
+      {% if not maps_key %}No Google Maps key is set, so hours are typed in and confirmed by hand.
+      {% elif not maps_ok[0] %}Paused: {{ maps_ok[1] }}.
+      {% else %}{{ maps_linked }} ideas are matched to a place. Hours are looked up each week, and for each stop when a plan is decided.{% endif %}
+    </span>
+  </div>
+</section>
+
 {% for group in groups %}
 <details class="card group" id="{{ group }}" {% if loop.first %}open{% endif %}>
   <summary><h2>{{ group }}</h2>{% set n = specs|selectattr("group", "equalto", group)|selectattr("key", "in", changed)|list|length %}{% if n %}<span class="fine">{{ n }} changed</span>{% endif %}</summary>

@@ -60,6 +60,10 @@ class Idea:
     equipment_mode: str = ""
     url: str = ""
     notes: str = ""
+    # Looked up, when a lookup is fresh: hours for particular dates (these know about holidays),
+    # and a reason the place cannot be visited at all (it has closed down).
+    dated: dict | None = None  # {"2026-12-05": ["09:00", "17:00"], "2026-12-06": None}
+    closed_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -394,7 +398,9 @@ def hours_on(idea: Idea, day: date, rules: Rules | None = None) -> tuple[int, in
     """
     hours = idea.hours or {}
     key = DAY_KEYS[day.weekday()]
-    if key in hours:
+    if idea.dated and day.isoformat() in idea.dated:
+        span = idea.dated[day.isoformat()]
+    elif key in hours:
         span = hours[key]
     elif "default" in hours:
         span = hours["default"]
@@ -505,6 +511,8 @@ def ineligible(world: World, idea: Idea, day: date, window: Window, budget_left:
     why: list[str] = []
     if idea.status != "active":
         why.append(f"it is {idea.status}")
+    if idea.closed_note:
+        why.append(idea.closed_note)
     if idea.drive is None:
         why.append("its drive time is not known")
     if not open_in_month(idea, day):

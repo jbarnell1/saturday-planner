@@ -10,6 +10,7 @@ every outcome is stored against it, which is what the learning layers read.
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import asdict
@@ -21,9 +22,11 @@ from .db import DB, now, set_clock
 from .engine import Draft
 from .forecast import ForecastService
 from .holidays import holiday_name, holiday_weekend
-from .rules import DAYS, Rules, hhmm, parse_when
+from .places import Places, PlacesError, hours_for, is_fresh
+from .rules import DAYS, Rules, hhmm, minutes, parse_when
 from .world import draft_from_plan, load_rules, load_world
 
+log = logging.getLogger("saturday.plans")
 TURN_DOWN_REASONS = {
     "too_far": "Too far",
     "too_expensive": "Too expensive",
@@ -49,12 +52,13 @@ class PlanError(Exception):
 
 class Planner:
     def __init__(self, db: DB, settings: Settings, forecast: ForecastService | None = None,
-                 clock: Callable[[], datetime] | None = None):
+                 clock: Callable[[], datetime] | None = None, places: Places | None = None):
         self.db = db
         self.settings = settings
         self.forecast = forecast or ForecastService(db, settings)
         self._clock = clock or (lambda: datetime.now(settings.tz))
         set_clock(self._clock)
+        self.places = places or Places(db, settings, today=lambda: self._clock().date())
 
     # --- time ---------------------------------------------------------------------------------
 
@@ -201,6 +205,7 @@ class Planner:
         self.db.set_outcome(plan_id, "accepted")
         for other in self.options(day):
             self._retire(other["id"], "not_chosen")
+        self.check_hours(plan_id)
         return self.db.plan(plan_id)
 
     def reopen(self, plan_id: int) -> None:
@@ -259,6 +264,7 @@ class Planner:
         if was == "decided":
             self.db.update("plans", new_id, decided_at=now())
             self.db.set_outcome(new_id, "accepted")
+            self.check_hours(new_id)
         return self.db.plan(new_id)
 
     def use_backup(self, plan_id: int, user_id: int) -> dict:
@@ -282,10 +288,69 @@ class Planner:
             attrs=engine.attributes(world, draft_from_plan(backup)),
             outcome="accepted" if plan["status"] != "proposed" else "shown", source=backup["source"],
         )
+        if plan["status"] != "proposed":
+            self.check_hours(backup["id"])
         return self.db.plan(backup["id"])
 
     def confirm_hours(self, stop_id: int, confirmed: bool) -> None:
-        self.db.update("stops", stop_id, hours_confirmed=confirmed)
+        """A person says the hours are right for the date (or takes that back)."""
+        self.db.update("stops", stop_id, hours_confirmed=confirmed, confirmed_by="person" if confirmed else "")
+
+    def check_hours(self, plan_id: int) -> list[str]:
+        """Ask Google Maps whether each stop is open for its planned time on the plan's date.
+
+        When Google's hours for that exact date cover the stop, that counts as the confirmation
+        (a setting). When they say closed, or do not cover the stop, the stop is left
+        unconfirmed with a note saying why, and the problem is returned. A stop a person has
+        already confirmed is left alone. Never raises: a failed lookup leaves the stop for a
+        person to confirm, as before.
+        """
+        plan = self.db.plan(plan_id)
+        if not plan or not plan["stops"]:
+            return []
+        rules = self.rules()
+        today, day = self.today(), date.fromisoformat(plan["date"])
+        can_ask, _ = self.places.available()
+        problems: list[str] = []
+        for stop in plan["stops"]:
+            if not stop["idea_id"] or stop["confirmed_by"] == "person":
+                continue
+            idea = self.db.idea(stop["idea_id"])
+            if not idea:
+                continue
+            cache = idea["places"] if isinstance(idea.get("places"), dict) else None
+            asked_today = bool(cache) and cache.get("fetched_on") == today.isoformat()
+            if can_ask and not asked_today and (idea.get("place_id") or not cache):
+                try:
+                    cache = self.places.refresh(idea)
+                except PlacesError as exc:
+                    log.warning("hours lookup for %s failed: %s", idea["name"], exc)
+            usable = cache if is_fresh(cache, today, rules.places_fresh_days) else None
+            known, span = hours_for(usable, day)
+            for_that_date = bool(usable) and day.isoformat() in (usable.get("dated") or {})
+            confirmed, note = False, ""
+            if usable and usable.get("status") in {"CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY"}:
+                note = "Google Maps lists it as closed for now."
+                problems.append(f"{stop['name']}: {note}")
+            elif known and span is None:
+                note = "Google Maps lists it as closed that day."
+                problems.append(f"{stop['name']}: {note}")
+            elif known:
+                window = f"{clock_label(minutes(span[0]))} to {clock_label(minutes(span[1]))}"
+                if stop["arrive"] >= minutes(span[0]) and stop["depart"] <= minutes(span[1]):
+                    if for_that_date:
+                        confirmed = bool(rules.places_auto_confirm)
+                        note = f"Open {window} that day, per Google Maps."
+                    else:
+                        note = (f"Usually open {window} on a {day:%A}, per Google Maps. "
+                                "It can check the exact date a week ahead.")
+                else:
+                    note = (f"Google Maps lists it open {window} that day, but this stop runs "
+                            f"{clock_label(stop['arrive'])} to {clock_label(stop['depart'])}.")
+                    problems.append(f"{stop['name']}: {note}")
+            self.db.update("stops", stop["id"], hours_confirmed=confirmed,
+                           confirmed_by="places" if confirmed else "", hours_note=note)
+        return problems
 
     def unconfirmed_stops(self, plan: dict) -> list[dict]:
         return [s for s in plan["stops"] if s["idea_id"] and not s["hours_confirmed"]]
@@ -355,7 +420,8 @@ class Planner:
             problem = problem or gear
         self.db.update("plans", plan["id"], forecast=asdict(draft.forecast) if draft.forecast else None,
                        weather_flag=problem)
-        return {"plan": self.db.plan(plan["id"]), "problem": problem,
+        hours = self.check_hours(plan["id"])
+        return {"plan": self.db.plan(plan["id"]), "problem": problem, "hours": hours,
                 "backup": self.backup_for(plan["id"])}
 
     # --- views --------------------------------------------------------------------------------

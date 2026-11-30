@@ -98,6 +98,34 @@ The pages use system font stacks and load nothing from other hosts. The server's
 calls are the forecast (api.weather.gov), the Claude API when a key is set, and ntfy when it is
 configured.
 
+## D-015 Hours come from Google Maps, prices from the web, and both are marked as such
+
+Typing in opening hours for seventy places is work nobody does, so with a Google Maps key the
+planner looks them up (Places API, New): once a week for every idea it can match, and for each
+stop when a plan is decided. Three choices follow from that.
+
+- **What is kept.** Google allows a place ID to be stored for good and other Places content
+  only briefly. So the place ID lives on the idea, and the hours and address are a cache with
+  the date it was fetched: trusted for ten days (a setting), looked up again weekly, dropped
+  after thirty. Coordinates are never stored. Wherever the data shows it is credited to Google
+  Maps and links to the place there.
+- **What counts as confirmed.** A plan still cannot be marked discussed until each stop's hours
+  are confirmed for that date. Google's hours for that exact date (it knows a week ahead,
+  holidays included) now count as that confirmation when they cover the stop. A weekly pattern
+  alone does not, a stop Google says is closed stays unconfirmed with the reason, and a person
+  can always confirm or override. One setting turns the automatic part off.
+- **Matching.** Google's top result is accepted only when its name shares at least half of the
+  shorter name's words with the idea's. "Thrift loop" will not be linked to a thrift store. A
+  miss is remembered for a month, and a wrong link can be removed on the idea's page.
+
+Maps data has no admission prices, so those come from a web search by Claude, for ideas with
+no price. Claude reports the posted price for an adult and for each child; the app adds up the
+family cost. That request can only search and record a price on a listed idea, a price a
+person typed is never overwritten, and a found price is shown as found online with its source.
+
+Lookups are capped per month (800 by default, under Google's 1,000 free) and counted in
+Settings.
+
 ## D-014 The household's seed stays out of the repository
 
 The public tree ships an invented household. A real seed names a town and a family, so it lives

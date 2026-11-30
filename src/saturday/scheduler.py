@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta
 from . import engine
 from .claude import Claude
 from .notify import Notifier
+from .places import PlacesError
 from .plans import Planner, clock_label
 from .rules import DAYS, parse_when
 
@@ -34,6 +35,7 @@ SCHEDULE: dict[str, tuple[str, int]] = {
     "wrapup_reminder": ("wrapup_at", 36),
     "reflect": ("reflect_at", 24),
     "discover": ("discover_at", 24),
+    "verify": ("verify_at", 24),
     "monthly_summary": ("summary_at", 72),
 }
 
@@ -114,8 +116,12 @@ class Jobs:
         result = planner.recheck_forecast(day)
         if result is None:
             return "no settled plan to check"
+        if result["hours"]:
+            self.notifier.send("hours", f"Check the hours for Saturday {day:%b %d}", "\n".join(result["hours"]),
+                               path="/plan", dedupe=f"hours:{day}:{planner.today()}", tags="warning")
         if not result["problem"]:
-            return "forecast is fine"
+            hours = "; hours need a look: " + "; ".join(result["hours"]) if result["hours"] else ""
+            return "forecast is fine" + hours
         backup = result["backup"]
         body = f"The forecast now says: {result['problem']}."
         if backup:
@@ -146,6 +152,63 @@ class Jobs:
             self.notifier.send("inbox", f"{result['found']} new ideas to review", result["note"],
                                path="/ideas?status=inbox", dedupe=f"inbox:{self.planner.today()}", tags="bulb")
         return f"{result['found']} filed; {result['note']}"
+
+    def verify(self) -> str:
+        """Tuesday morning: look up this week's hours on Google Maps for every idea it can match,
+        and let Claude search for a few missing prices, so Wednesday's options are built on
+        checked facts and nobody has to type them in."""
+        planner = self.planner
+        places = planner.places
+        rules = planner.rules()
+        today = planner.today()
+        out: list[str] = []
+        ok, why = places.available()
+        if ok:
+            linked = missed = failed = 0
+            closed: list[str] = []
+            for idea in self.db.ideas(["active", "paused"]):
+                cache = idea["places"] if isinstance(idea.get("places"), dict) else None
+                if cache and cache.get("fetched_on") == today.isoformat():
+                    continue
+                if cache and not cache.get("matched") and not idea.get("place_id") and \
+                        (today - date.fromisoformat(cache["fetched_on"])).days < 30:
+                    continue  # Google had no match last time: ask again next month, not every week
+                if not places.available()[0]:
+                    out.append("the month's Google Maps lookups ran out part way")
+                    break
+                try:
+                    new = places.refresh(idea)
+                except PlacesError as exc:
+                    failed += 1
+                    log.warning("lookup for %s failed: %s", idea["name"], exc)
+                    if failed >= 3:
+                        out.append(f"Google Maps lookups are failing: {exc}")
+                        break
+                    continue
+                if not new.get("matched"):
+                    missed += 1
+                    continue
+                linked += 1
+                if new.get("status") == "CLOSED_PERMANENTLY" and idea["status"] == "active":
+                    self.db.update_idea(idea["id"], status="paused")
+                    closed.append(idea["name"])
+            places.forget_stale()
+            out.insert(0, f"{linked} places checked on Google Maps, {missed} with no clear match")
+            if closed:
+                self.notifier.send("closed", "A place in the idea bank has closed",
+                                   "Google Maps lists as permanently closed: " + ", ".join(closed) +
+                                   ". Paused in the idea bank.", path="/ideas?status=paused",
+                                   dedupe=f"closed:{today}", tags="warning")
+                out.append("paused as permanently closed: " + ", ".join(closed))
+        else:
+            out.append(f"no Google Maps lookups: {why}")
+        if rules.price_lookup_enabled:
+            unpriced = [i for i in self.db.ideas(["active"]) if i["cost"] is None][: rules.price_lookups_per_run]
+            if unpriced:
+                result = self.claude.lookup_prices(unpriced)
+                out.append(f"{len(result['priced'])} of {len(unpriced)} prices found online"
+                           if result["used"] else result["note"])
+        return "; ".join(out)
 
     def monthly_summary(self) -> str:
         planner = self.planner
@@ -187,9 +250,10 @@ def pass_warnings(db, today: date, warn_days: int) -> list[str]:
 
 
 def verification_queue(db, today: date, months: int) -> list[dict]:
-    """Ideas never verified, or not verified in the last `months` months."""
+    """Ideas never verified, not verified in the last `months` months, or with no known price."""
     cutoff = (today - timedelta(days=months * 30.4)).isoformat()
-    return [i for i in db.ideas(["active"]) if not i["verified_on"] or i["verified_on"] < cutoff]
+    return [i for i in db.ideas(["active"])
+            if not i["verified_on"] or i["verified_on"] < cutoff or i["cost"] is None]
 
 
 class Scheduler:

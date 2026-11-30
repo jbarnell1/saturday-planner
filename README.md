@@ -55,6 +55,10 @@ is unavailable the rules engine plans alone.
   refused before it is saved.
 - **Deciding and telling stay human.** Nothing shows on the household page until the plan is
   marked discussed. Until then it says only "Plan coming by Thursday".
+- **It looks things up so you do not have to type them in.** With a Google Maps key, opening
+  hours and addresses come from Google Maps every week, including holiday hours for the coming
+  Saturday, and Google's hours for the date count as the confirmation a plan needs. Claude
+  searches the web for admission prices that are missing.
 - **It learns, and you can read what it learned.** Every option and what became of it is logged.
   Notes like "outdoor plans under 45°F get turned down" need three supporting events before they
   count, can be edited, pinned, deleted and undone, and never loosen a rule.
@@ -133,6 +137,11 @@ evening or a full day.
 - **The Claude API**, only if you set `ANTHROPIC_API_KEY`. Prompts carry first names, ages, the
   home town, your house rules, the idea bank and the outing history. They never carry a home
   address. The discovery job, off by default, adds web search.
+- **Google Maps (Places API)**, only if you set `GOOGLE_MAPS_API_KEY`: the name of a place in
+  your idea bank and its town, to get its opening hours and address back. The place ID is kept;
+  the hours and address are a short-lived cache that is looked up again each week.
+- **Web search through the Claude API**, for the admission price of ideas that have none (a
+  setting, on by default when there is a key): the place's name and town.
 - **Your ntfy server**, only if you set `SAT_NTFY_URL`.
 
 Nothing else. The pages load no fonts, scripts or images from other hosts, and there is no
@@ -146,6 +155,7 @@ touching code. The machine settings below go in `.env`.
 | Setting | What it does |
 |---|---|
 | `ANTHROPIC_API_KEY` | A Claude API key made for the planner. Empty: the rules engine plans alone |
+| `GOOGLE_MAPS_API_KEY` | Optional. A Google Maps Platform key with Places API (New), so hours are looked up, not typed in |
 | `SAT_AUTH` | `local` (accounts with passwords), `tailscale` (trust the tailnet identity header), or `none` |
 | `SAT_TZ` | The household's time zone. Schedules are read in it |
 | `SAT_SEED_FILE` | A seed file loaded into an empty database |

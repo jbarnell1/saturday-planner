@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0
+
+The planner looks things up, so opening hours and prices do not have to be typed in.
+
+- **Opening hours and addresses from Google Maps.** With a `GOOGLE_MAPS_API_KEY` (Places API,
+  New), every idea the planner can match is looked up once a week, before Wednesday's options
+  are built, including holiday hours for the coming week. A place Google lists as permanently
+  closed is paused and you are told.
+- **Google's hours for the date count as the confirmation.** When a plan is decided, each stop
+  is checked for that exact date. Stops that are open for their planned time are confirmed
+  without a tap; a stop that is closed, or open for different hours, stays unconfirmed and says
+  why. A person can always confirm or override, and one setting turns the automatic part off.
+  The Thursday and Friday re-check asks again and nudges if something changed.
+- **Missing prices from the web.** Claude searches for the admission price of ideas that have
+  none and records the posted adult and child prices; the app adds up the family cost. Found
+  prices are marked as found online with their source, and a price a person typed is never
+  overwritten.
+- **Claude can ask about a place.** A `lookup_place` tool in the weekly plan and the chat.
+- **Limits you can see.** Lookups are capped per month (800 by default, under Google's free
+  1,000) and counted under Settings. The place ID is kept; hours and addresses are a
+  short-lived cache, credited to Google Maps.
+- "To check" in the idea bank now also lists ideas with no known price.
+- `deploy/stack/set-key.sh maps` stores the Google Maps key without showing it.
+- Existing databases gain the new columns on start. Nothing to migrate by hand.
+
 ## 0.1.1
 
 Fixes from the first runs against the real API.

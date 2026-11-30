@@ -28,6 +28,7 @@ from .db import DB
 from .forecast import ForecastService
 from .holidays import holiday_name
 from .notify import Notifier
+from .places import PlacesError, is_fresh
 from .plans import KIND_LABEL, TURN_DOWN_REASONS, WINDOWS, PlanError, Planner, clock_label
 from .scheduler import SCHEDULE, Jobs, Scheduler, pass_warnings, verification_queue
 from .seed import load_seed, parse_hours
@@ -352,6 +353,19 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     def plan_backup(request: Request, plan_id: int):
         return act(request, plan_id, lambda u: planner.use_backup(plan_id, u["id"]), "Switched to the backup.")
 
+    @app.post("/plan/{plan_id}/check-hours")
+    def plan_check_hours(request: Request, plan_id: int):
+        need(request, planner_only=True)
+        plan = db.plan(plan_id)
+        if not plan:
+            raise HTTPException(404, "That plan is gone.")
+        ok, why = planner.places.available()
+        if not ok:
+            return back(request, plan_path(plan["date"]) + "#plan", error=f"Hours were not looked up: {why}.")
+        problems = planner.check_hours(plan_id)
+        return back(request, plan_path(plan["date"]) + "#plan",
+                    message="" if problems else "Hours checked on Google Maps.", error=" ".join(problems))
+
     @app.post("/plan/skip")
     def plan_skip(request: Request, date: str = Form(...), reason: str = Form("")):
         user = need(request, planner_only=True)
@@ -509,8 +523,12 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         if not idea:
             raise HTTPException(404, "That idea is gone.")
         covers = [c for c in db.pass_ideas() if c["idea_id"] == idea_id]
+        cache = idea["places"] if isinstance(idea.get("places"), dict) else None
+        fresh = bool(cache) and cache.get("matched") and not cache.get("expired") and \
+            is_fresh(cache, planner.today(), planner.rules().places_fresh_days)
         return page(request, "idea.html", user, idea=idea, visits=db.idea_visits(idea_id), covers=covers,
-                    equipment=db.equipment(), towns=db.towns())
+                    equipment=db.equipment(), towns=db.towns(), looked_up=cache, looked_up_fresh=fresh,
+                    maps_ok=planner.places.available()[0])
 
     @app.post("/ideas/{idea_id}")
     async def idea_save(request: Request, idea_id: int):
@@ -522,6 +540,9 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             return back(request, f"/ideas/{idea_id}", error=str(exc))
         if not fields["name"]:
             return back(request, f"/ideas/{idea_id}", error="An idea needs a name.")
+        before = db.idea(idea_id)
+        if before and fields["cost"] != before["cost"]:
+            fields["cost_source"] = ""  # a person typed this price: lookups leave it alone from now on
         db.update_idea(idea_id, **fields)
         return back(request, f"/ideas/{idea_id}", message="Saved.")
 
@@ -547,6 +568,16 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         elif do == "visit":
             db.add_visit(idea_id, parse_day(visit_date).isoformat(), source="manual")
             message = "Visit added."
+        elif do == "lookup":
+            try:
+                cache = planner.places.refresh(idea)
+            except PlacesError as exc:
+                return back(request, f"/ideas/{idea_id}", error=str(exc))
+            message = ("Found on Google Maps." if cache.get("matched")
+                       else "Google Maps has no clear match for that name and town.")
+        elif do == "unlink":
+            db.update_idea(idea_id, place_id=None, places=None)
+            message = "Unlinked. Its own hours are used again."
         else:
             raise HTTPException(400, "Unknown action.")
         return back(request, f"/ideas/{idea_id}", message=message)
@@ -663,6 +694,9 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             notifications=db.notifications(limit=12), schedule=SCHEDULE, ntfy=bool(settings.ntfy_url),
             warnings=pass_warnings(db, planner.today(), r.pass_warn_days),
             to_verify=len(verification_queue(db, planner.today(), r.verify_months)),
+            maps_key=bool(settings.maps_key), maps_ok=planner.places.available(),
+            maps_calls=planner.places.calls_this_month(), maps_cap=r.places_monthly_cap,
+            maps_linked=sum(1 for i in db.ideas(["active", "paused"]) if i.get("place_id")),
         )
 
     @app.post("/settings/rules")

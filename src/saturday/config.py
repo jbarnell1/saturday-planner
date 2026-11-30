@@ -52,6 +52,8 @@ class Settings:
     secret_key: str = ""
     # Claude. Empty key means the rules engine plans alone.
     api_key: str = ""
+    # Google Maps Platform key with "Places API (New)" enabled. Empty: hours are entered by hand.
+    maps_key: str = ""
     # Forecast: "nws" (api.weather.gov, no key), "demo" (fixed, for screenshots) or "off".
     forecast: str = "nws"
     contact: str = ""
@@ -100,6 +102,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         auth_name_header=get("AUTH_NAME_HEADER", "Tailscale-User-Name"),
         secret_key=get("SECRET_KEY"),
         api_key=merged.get("ANTHROPIC_API_KEY", ""),
+        maps_key=merged.get("GOOGLE_MAPS_API_KEY", ""),
         forecast=get("FORECAST", "nws").lower(),
         contact=get("CONTACT"),
         ntfy_url=get("NTFY_URL").rstrip("/"),

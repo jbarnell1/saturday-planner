@@ -74,8 +74,9 @@
   <footer class="plan-actions">
     {% if current.status == "decided" %}
       {% if current.waiting %}
-      <p class="fine">Confirm each stop's hours for this date, then talk it over in person.</p>
+      <p class="fine">{{ current.waiting|length }} stop{{ "s" if current.waiting|length != 1 }} still need{{ "s" if current.waiting|length == 1 }} the hours confirmed for this date. Then talk it over in person.</p>
       <button class="btn" disabled>Discussed</button>
+      <form method="post" action="{{ base }}/plan/{{ current.id }}/check-hours" data-busy="Checking…"><button class="btn ghost">Check hours on Google Maps</button></form>
       {% else %}
       <p class="fine">Talk it over in person, then tap Discussed. Only then does it show on the household page.</p>
       <form method="post" action="{{ base }}/plan/{{ current.id }}/discuss"><button class="btn">Discussed</button></form>

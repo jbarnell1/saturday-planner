@@ -27,13 +27,19 @@
         <b class="cost">{{ stop.cost|money }}</b>
         {% if stop.covered_by %}with the {{ stop.covered_by }}{% endif %}
         {% if stop.setting == "outdoor" %}· outdoors{% endif %}
-        {% if stop.hours_assumed and not stop.hours_confirmed %}· <span class="warn-text">hours not checked</span>{% endif %}
+        {% if stop.hours_assumed and not stop.hours_confirmed and not stop.hours_note %}· <span class="warn-text">hours not checked</span>{% endif %}
       </span>
+      {% if stop.hours_note %}
+      <span class="sub hours-note {{ 'ok' if stop.hours_confirmed else ('warn-text' if 'closed' in stop.hours_note or 'but this stop' in stop.hours_note else '') }}">{{ stop.hours_note }}</span>
+      {% endif %}
       {% if confirm and stop.idea_id %}
       <form method="post" action="{{ base }}/stop/{{ stop.id }}/confirm" class="inline">
         <input type="hidden" name="confirmed" value="{{ 0 if stop.hours_confirmed else 1 }}">
         <button class="check {% if stop.hours_confirmed %}on{% endif %}" aria-pressed="{{ 'true' if stop.hours_confirmed else 'false' }}">
-          {% if stop.hours_confirmed %}Hours confirmed{% else %}Confirm hours for {{ plan.day.strftime("%b") }} {{ plan.day.day }}{% endif %}
+          {% if stop.hours_confirmed and stop.confirmed_by == "places" %}Hours confirmed by Google Maps
+          {% elif stop.hours_confirmed %}Hours confirmed
+          {% elif stop.hours_note and ('closed' in stop.hours_note or 'but this stop' in stop.hours_note) %}Confirm anyway
+          {% else %}Confirm hours for {{ plan.day.strftime("%b") }} {{ plan.day.day }}{% endif %}
         </button>
       </form>
       {% endif %}

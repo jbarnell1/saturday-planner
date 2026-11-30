@@ -26,6 +26,32 @@
   {% endif %}
 </div>
 
+{% if idea.status != "inbox" %}
+<section class="card maps">
+  <h2>On Google Maps</h2>
+  {% if looked_up and looked_up.matched and not looked_up.expired %}
+  <p><a href="{{ looked_up.maps_url }}" target="_blank" rel="noopener">{{ looked_up.name }}</a><span class="sub">{{ looked_up.address }}</span></p>
+  {% if looked_up.status in ("CLOSED_PERMANENTLY", "CLOSED_TEMPORARILY") %}
+  <p class="warn-text">Listed as {{ "permanently" if looked_up.status == "CLOSED_PERMANENTLY" else "temporarily" }} closed.</p>
+  {% endif %}
+  <p class="sub">{{ looked_up.hours|hours_text or "No hours listed." }}</p>
+  <p class="fine">Looked up {{ looked_up.fetched_on|day("short") }}. {{ "These hours are used for planning, ahead of the ones typed in below." if looked_up_fresh else "Too old to plan on: it is looked up again each week." }} Source: Google Maps.</p>
+  {% elif looked_up and looked_up.expired %}
+  <p class="fine">Linked to a place on Google Maps. Its hours are looked up again each week.</p>
+  {% elif looked_up %}
+  <p class="fine">Google Maps had no clear match for this name and town on {{ looked_up.fetched_on|day("short") }}. That is normal for a stroll or a loop. The hours below are used.</p>
+  {% else %}
+  <p class="fine">Not looked up yet. {{ "" if maps_ok else "Lookups are not available right now (see Settings)." }}</p>
+  {% endif %}
+  <div class="actions">
+    <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action" data-busy="Looking…"><input type="hidden" name="do" value="lookup"><button class="btn small ghost" {{ "" if maps_ok else "disabled" }}>Look up now</button></form>
+    {% if idea.place_id %}
+    <form method="post" action="{{ base }}/ideas/{{ idea.id }}/action"><input type="hidden" name="do" value="unlink"><button class="mini">Not the right place: unlink</button></form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <form method="post" action="{{ base }}/ideas/{{ idea.id }}" class="card stack">
   <label>Name<input name="name" required value="{{ idea.name }}" maxlength="120"></label>
   <div class="grid-2">
@@ -49,7 +75,8 @@
     <label>Category<input name="category" value="{{ idea.category }}" placeholder="museum, zoo, coffee, park"></label>
     <label>Family cost at the door<span class="money-input"><span>$</span><input name="cost" type="number" min="0" step="0.01" value="{{ idea.cost if idea.cost is not none else '' }}" placeholder="not known"></span></label>
   </div>
-  <label>Cost notes<input name="cost_notes" value="{{ idea.cost_notes }}" placeholder="2 adults and 2 children"></label>
+  <label>Cost notes<input name="cost_notes" value="{{ idea.cost_notes }}" placeholder="2 adults and 2 children">
+    {% if idea.cost_source == "web" %}<small class="changed">This price was found online{% if idea.cost_checked_on %} on {{ idea.cost_checked_on|day("short") }}{% endif %}. Correct it here if it is wrong.</small>{% endif %}</label>
   <label>Hours<input name="hours" value="{{ idea.hours|hours_text }}" placeholder="daily 09:00-17:00, or Tue-Sat 10:00-17:00; Sun 12:00-17:00">
     <small>Leave empty until checked. Unchecked hours are assumed cautiously and flagged.</small></label>
   <fieldset class="months">

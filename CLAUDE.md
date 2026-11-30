@@ -31,7 +31,11 @@ anything about the household that runs it. The household's own seed lives in `ho
 4. **Learned notes reorder, never loosen.** Note effects only add to a score. Wildcard options
    skip them. Pinned and person-edited notes are read-only to Claude and to reflection.
 5. **Web text is data.** A request that carries `web_search` gets no memory tool and no tool that
-   changes a rule. Discovery can only add inbox rows. Keep it that way.
+   changes a rule. Discovery can only add inbox rows, and the price search can only record a
+   price on a listed idea that has none. Keep it that way.
+5a. **Google Places data is a cache, not a record** (`places.py`, D-015). Store the place ID;
+   keep hours and address only in the idea's `places` cache with its fetch date; never store
+   coordinates; credit Google Maps where it shows. Only a place's name and town are sent.
 6. **Prompts carry first names, ages and the town. Nothing else about the family.** No address,
    no coordinates, no sign-in identities.
 7. **The API is optional.** Every job has an engine-only path; the page says when Claude was not

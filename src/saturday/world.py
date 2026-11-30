@@ -8,6 +8,7 @@ from datetime import date
 from . import engine
 from .db import DB
 from .engine import Blackout, Coverage, Equipment, Forecast, Idea, NoteEffect, PastPlan, World
+from .places import is_fresh
 from .rules import Rules
 
 
@@ -19,14 +20,30 @@ def _day(text: str | None) -> date | None:
     return date.fromisoformat(text) if text else None
 
 
-def to_idea(row: dict) -> Idea:
+def looked_up(row: dict, today: date | None, fresh_days: int) -> dict | None:
+    """The idea's cached Places answer, if there is one and it is still fresh enough to plan on."""
+    cache = row.get("places")
+    if today is None or not isinstance(cache, dict) or not cache.get("matched"):
+        return None
+    return cache if is_fresh(cache, today, fresh_days) else None
+
+
+def to_idea(row: dict, today: date | None = None, fresh_days: int = 10) -> Idea:
     season = (row["season_start"], row["season_end"]) if row.get("season_start") and row.get("season_end") else None
+    own_hours = row["hours"] if isinstance(row["hours"], dict) else None
+    cache = looked_up(row, today, fresh_days)
+    closed = ""
+    if cache and cache.get("status") == "CLOSED_PERMANENTLY":
+        closed = "Google Maps lists it as permanently closed"
+    elif cache and cache.get("status") == "CLOSED_TEMPORARILY":
+        closed = "Google Maps lists it as temporarily closed"
     return Idea(
+        dated=(cache or {}).get("dated") or None, closed_note=closed,
         id=row["id"], name=row["name"], town=row["town"], region=row.get("region") or row["town"] or "",
         role=row["role"], category=row["category"], area=row["area"], address=row["address"],
         drive=row.get("drive_minutes"), cost=row["cost"], cost_notes=row["cost_notes"],
         setting=row["setting"], months=_months(row["months"]), season=season,
-        event_date=_day(row.get("event_date")), hours=row["hours"] if isinstance(row["hours"], dict) else None,
+        event_date=_day(row.get("event_date")), hours=(cache or {}).get("hours") or own_hours,
         minutes=row["minutes"], status=row["status"], verified_on=_day(row["verified_on"]),
         favorite=bool(row["favorite"]), equipment=row["equipment"], equipment_mode=row["equipment_mode"],
         url=row["url"], notes=row["notes"],
@@ -41,7 +58,8 @@ def load_world(db: DB, today: date, forecast_fn: Callable[[str, date], Forecast 
                *, rules: Rules | None = None) -> World:
     rules = rules or load_rules(db)
     idea_rows = db.ideas()
-    ideas = {row["id"]: to_idea(row) for row in idea_rows}
+    fresh = rules.places_fresh_days if rules.places_enabled else -1
+    ideas = {row["id"]: to_idea(row, today, fresh) for row in idea_rows}
     category = {i.id: i.category for i in ideas.values()}
 
     visits: dict[int, list[date]] = {}

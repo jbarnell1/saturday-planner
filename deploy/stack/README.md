@@ -23,6 +23,14 @@ Then open `https://saturday.<your tailnet>`.
 `sudo ./set-key.sh` asks for the key without showing it, saves it in `.env` and restarts the
 app. Until then the rules engine plans alone and the planning page says so.
 
+## Looking up opening hours
+
+`sudo ./set-key.sh maps` stores a Google Maps Platform key the same way. To make one: in the
+Google Cloud console pick or create a project with billing enabled, enable "Places API (New)",
+create an API key under Credentials, and restrict it to that one API. Google gives 1,000 free
+lookups of each kind a month and the planner stops itself at 800. Without the key, hours are
+typed in and confirmed by hand.
+
 ## How sign-in works here
 
 `tailscale serve` terminates HTTPS and adds a `Tailscale-User-Login` header to every request

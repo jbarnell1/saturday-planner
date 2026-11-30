@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0
+
+A household can now set the planner up without writing a seed file.
+
+- **A setup page** (`/start`, linked from Home until it is done): who is in the family, where
+  home is, budget and outing window, the towns you drive to, memberships, equipment, who signs
+  in. A checklist shows what is needed and what is optional. Everything stays editable under
+  Settings.
+- **Home is a town, not an address.** A town name or ZIP is found on OpenStreetMap (Nominatim).
+  No street address is asked for, and nothing about home is sent to Claude.
+- **Drive times are worked out.** From the middle of your home town to each town, by
+  OpenStreetMap's routing (OSRM), with a 15 percent margin and a 10 minute floor (both
+  settings). A drive time you type is never overwritten. These services are only called when
+  you press a button, and both addresses can be changed or switched off.
+- **A starting idea bank.** "Find places near home" has Claude search the web by kind
+  (children's museums, zoos, libraries, parks, coffee shops, thrift stores) and file what it
+  finds in the review inbox. Nothing enters the bank until you approve it.
+- **Equipment presets** for bikes, kayaks, sleds and a wagon, with their season and weather
+  limits filled in.
+- The family is entered as names, roles and birth months, not as JSON.
+
 ## 0.2.4
 
 - **Matching, once more.** A place is no longer linked to its own town ("a train ride from

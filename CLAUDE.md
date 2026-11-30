@@ -17,6 +17,8 @@ anything about the household that runs it. The household's own seed lives in `ho
 - `claude.py` the tools and the five jobs. `memory.py` backs Claude's memory tool with the
   learned-notes table. `learning.py` stats, notes, changelog, undo and the pattern finders.
 - `scheduler.py` what runs when. `forecast.py` api.weather.gov. `notify.py` ntfy. `ics.py` feed.
+- `places.py` Google Places lookups (hours, addresses). `geo.py` finding a town and working out
+  drive times on OpenStreetMap services. `setup.py` the first-run questionnaire (`/start`).
 - `web.py` + `templates/` + `static/` the pages. `demo.py` the invented household for `sat demo`.
 - `db.py` holds all SQL.
 

@@ -65,7 +65,7 @@
       {% elif s.kind == "time" %}<input name="{{ s.key }}" type="time" value="{{ v }}">
       {% elif s.kind == "list" %}<input name="{{ s.key }}" value="{{ v|join(', ') }}">
       {% elif s.kind == "json" %}<textarea name="{{ s.key }}" rows="3" spellcheck="false">{{ v|tojson }}</textarea>
-      {% else %}<input name="{{ s.key }}" value="{{ v }}">{% endif %}
+      {% else %}<input name="{{ s.key }}" value="{{ v if v is not none else '' }}">{% endif %}
       {% if s.help %}<small>{{ s.help }}</small>{% endif %}
       {% if s.key in changed %}<small class="changed">Default: {{ s.default|join(", ") if s.kind == "list" else s.default }}</small>{% endif %}
     </label>
@@ -238,5 +238,5 @@
   </details>
   {% endif %}
 </section>
-<p class="fine center">Saturday Planner {{ version }}</p>
+<p class="fine center"><a href="{{ base }}/start">Setup checklist</a> · Saturday Planner {{ version }}</p>
 {% endblock %}

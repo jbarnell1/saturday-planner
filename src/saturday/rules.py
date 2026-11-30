@@ -107,6 +107,13 @@ SPECS: list[RuleSpec] = [
     RuleSpec("pass_warn_days", 60, "int", "Upkeep", "Warn this many days before a pass expires"),
     # Family, as much as planning needs and no more
     RuleSpec("home_town", "Home", "text", "Family", "Home town", "Named in prompts. Never the address."),
+    RuleSpec("home_lat", None, "coord", "Home base", "Home latitude",
+             "The town is enough. Used to work out drive times and never sent to Claude."),
+    RuleSpec("home_lon", None, "coord", "Home base", "Home longitude"),
+    RuleSpec("drive_padding_percent", 15, "int", "Home base", "Add this percent to worked-out drive times",
+             "A routing engine does not park, or buckle children in."),
+    RuleSpec("min_drive_minutes", 10, "int", "Home base", "Shortest drive to plan on, in minutes",
+             "For places in your own town."),
     RuleSpec("family", [], "json", "Family", "Family members",
              "First names and ages only, for example [{\"name\": \"Alex\", \"role\": \"adult\"}]."),
     RuleSpec("household_sees_options", False, "bool", "Family", "Household role sees proposed options",
@@ -215,6 +222,13 @@ def coerce(spec: RuleSpec, raw: Any) -> Any:
     if kind == "when":
         parse_when(str(raw))
         return str(raw).strip().lower()
+    if kind == "coord":
+        if raw is None or str(raw).strip() == "":
+            return None
+        value = float(str(raw).strip())
+        if not -180 <= value <= 180:
+            raise ValueError(f"{spec.label}: not a coordinate")
+        return round(value, 3)
     if kind == "list":
         if isinstance(raw, list):
             return [str(x).strip() for x in raw if str(x).strip()]

@@ -98,6 +98,31 @@ The pages use system font stacks and load nothing from other hosts. The server's
 calls are the forecast (api.weather.gov), the Claude API when a key is set, and ntfy when it is
 configured.
 
+## D-016 A home town, not a home address, and drive times from OpenStreetMap
+
+To work for a household that did not write a seed file, the planner needs a home base and
+drive times it can work out. Setup asks for a town or a ZIP. That is enough for planning, it
+keeps a street address out of the app entirely, and nothing about home is ever sent to Claude.
+
+Drive times come from OpenStreetMap services: Nominatim finds a town, OSRM gives the driving
+time from the middle of the home town to the middle of each town. Google's routing would be
+more exact, and it can route to a place ID, but its terms do not allow the results to be
+stored, and a drive time that cannot be kept is no use to a planner. OpenStreetMap results can
+be kept, with credit. Both public servers ask for light, non-commercial use, so the app calls
+them only when a person presses a button, never on a schedule, and both addresses are
+settings for anyone who would rather run their own.
+
+A routing engine's time has no parking and no children in it, so a margin is added (15
+percent by default) and no drive is planned shorter than a floor (10 minutes). A drive time a
+person types is never overwritten. Drive times stay per town, with a per-idea override typed
+by hand: working one out per venue would need the venue's coordinates, which may not be kept
+from Google and are not in the idea bank.
+
+The questionnaire itself adds nothing new to the data model. Family, budget, window, towns,
+memberships, equipment and people were already settings and tables; `/start` is the guided
+path through them, with a checklist of what is needed (family, home, a handful of ideas) and
+what is optional.
+
 ## D-015 Hours come from Google Maps, prices from the web, and both are marked as such
 
 Typing in opening hours for seventy places is work nobody does, so with a Google Maps key the

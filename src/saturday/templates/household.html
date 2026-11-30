@@ -58,6 +58,9 @@
 </article>
 {% endif %}
 
+{% if setup_left %}
+<a class="row-link" href="{{ base }}/start"><span>Finish setting up</span><b>{{ setup_left }} to do</b></a>
+{% endif %}
 {% for waiting in to_wrap %}
 {% if not (plan and waiting.id == plan.id) %}
 <a class="row-link" href="{{ base }}/wrapup/{{ waiting.id }}"><span>Wrap up {{ waiting.date|day("short") }}</span><b>Log spend and ratings</b></a>

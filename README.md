@@ -96,13 +96,17 @@ To run it for your own household:
 git clone https://github.com/jbarnell1/saturday-planner && cd saturday-planner
 cp .env.example .env                              # add ANTHROPIC_API_KEY, or leave it empty
 mkdir -p data seed && sudo chown 1000 data
-cp src/saturday/seeds/demo.yaml seed/seed.yaml    # then edit it: your towns, ideas, memberships
 docker compose up -d
 ```
 
-Open <http://localhost:8060> and create the planner account. The seed file is loaded once, into
-an empty database; its format is in [docs/SEED.md](docs/SEED.md). Everything in it can be edited
-in the app afterwards.
+Open <http://localhost:8060> and create the planner account. The app then walks you through a
+short setup: who is in the family, where home is (a town or ZIP is enough), your budget and
+outing window, the towns you drive to, memberships and equipment. Drive times are worked out
+for you, and Claude can search for places near home to start your idea bank.
+
+The seed file is optional: a way to load a whole household at once. It is read once, into an
+empty database; its format is in [docs/SEED.md](docs/SEED.md). Leave `seed/` empty to start
+from the setup page alone.
 
 For a household on a tailnet, [deploy/stack](deploy/stack/README.md) runs the app behind its own
 Tailscale name with sign-in by tailnet identity.
@@ -132,6 +136,10 @@ evening or a full day.
 
 ## What leaves your server
 
+- **OpenStreetMap services (Nominatim and OSRM)**, only when you ask during setup: a town's
+  name to find it, and town-level coordinates to work out the drive from home. No key. Never on
+  a schedule. Point them elsewhere or switch them off with `SAT_NOMINATIM_URL` and
+  `SAT_OSRM_URL`.
 - **api.weather.gov**, for forecasts: a town's coordinates and the app's name. No key. Set
   `SAT_FORECAST=off` to stop it.
 - **The Claude API**, only if you set `ANTHROPIC_API_KEY`. Prompts carry first names, ages, the
@@ -162,6 +170,7 @@ touching code. The machine settings below go in `.env`.
 | `SAT_FORECAST` | `nws` or `off` |
 | `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
+| `SAT_NOMINATIM_URL`, `SAT_OSRM_URL` | Where towns are found and drive times worked out. Empty switches one off |
 | `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |
 
 The full list with comments is in [.env.example](.env.example).

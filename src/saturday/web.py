@@ -22,10 +22,12 @@ from fastapi.templating import Jinja2Templates
 
 from . import __version__, auth, engine, ics, learning
 from . import rules as rules_mod
+from . import setup as setup_mod
 from .claude import Claude
 from .config import Settings, load
 from .db import DB
 from .forecast import ForecastService
+from .geo import ATTRIBUTION, Geo
 from .holidays import holiday_name
 from .notify import Notifier
 from .places import PlacesError, is_fresh
@@ -78,6 +80,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     db = db or DB(settings.db_path)
     planner = Planner(db, settings, ForecastService(db, settings), clock=clock)
     claude = Claude(planner, settings, client=claude_client)
+    geo = Geo(settings)
     notifier = Notifier(db, settings)
     jobs = Jobs(planner, claude, notifier)
     scheduler = Scheduler(jobs)
@@ -89,6 +92,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     app = FastAPI(title="Saturday Planner", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.db, app.state.planner = settings, db, planner
     app.state.claude, app.state.jobs, app.state.scheduler = claude, jobs, scheduler
+    app.state.geo = geo
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters.update(clock=clock_label, money=money, day=day_label, hours_text=hours_text)
@@ -268,6 +272,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             to_wrap=planner.needs_wrap_up() if user["role"] == "planner" else [],
             decided_waiting=bool(current and current["status"] == "decided"),
             past=bool(view["plan"]) and saturday < planner.today(),
+            setup_left=sum(1 for s in setup_mod.progress(db, settings, planner.rules())
+                           if s["needed"] and not s["done"]) if user["role"] == "planner" else 0,
         )
 
     # --- planning -----------------------------------------------------------------------------
@@ -673,6 +679,115 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         done = learning.undo(db, change_id, user["name"])
         return back(request, "/learned", message="Undone." if done else "", error="" if done else "Already undone.")
 
+    # --- first-run setup ----------------------------------------------------------------------
+
+    def start_do(request: Request, anchor: str, fn) -> RedirectResponse:
+        """Run one setup step and go back to the checklist, with the reason if it could not be done."""
+        need(request, planner_only=True)
+        try:
+            message = fn()
+        except setup_mod.SetupError as exc:
+            return back(request, f"/start#{anchor}", error=str(exc))
+        return back(request, f"/start#{anchor}", message=message)
+
+    @app.get("/start", response_class=HTMLResponse)
+    def start(request: Request):
+        user = need(request, planner_only=True)
+        r = planner.rules()
+        steps = setup_mod.progress(db, settings, r)
+        ok, why = claude.available()
+        return page(
+            request, "start.html", user, steps={s["key"]: s for s in steps}, step_list=steps,
+            complete=setup_mod.is_complete(steps), r=r, done_count=sum(1 for s in steps if s["done"]),
+            family=[*(r.family or []), {}, {}], towns=db.towns(), passes=db.passes(),
+            equipment=db.equipment(), presets=setup_mod.EQUIPMENT_PRESETS, people=db.users(),
+            ideas=len(db.ideas(["active"])), inbox=len(db.ideas(["inbox"])), claude_ok=ok, claude_why=why,
+            maps_key=bool(settings.maps_key), attribution=ATTRIBUTION,
+            can_find=bool(settings.nominatim_url), can_route=bool(settings.osrm_url),
+        )
+
+    @app.post("/start/family")
+    async def start_family(request: Request):
+        form = await request.form()
+        people = [{"name": n, "role": ro, "born": b} for n, ro, b in
+                  zip(form.getlist("name"), form.getlist("role"), form.getlist("born"), strict=False)]
+        return start_do(request, "family", lambda: f"Saved {setup_mod.set_family(db, people)} people.")
+
+    @app.post("/start/home")
+    def start_home(request: Request, q: str = Form(...)):
+        def run() -> str:
+            found = setup_mod.set_home(db, geo, q)
+            extra = f" Drive times worked out for {found['updated']} towns." if found["updated"] else ""
+            return f"Home is {found['name']} ({found['label']}).{extra}"
+        return start_do(request, "home", run)
+
+    @app.post("/start/rhythm")
+    async def start_rhythm(request: Request):
+        need(request, planner_only=True)
+        form = await request.form()
+        errors = []
+        for key in ("monthly_budget", "leave_earliest", "leave_latest", "home_by", "out_of_town_min",
+                    "out_of_town_max", "nap_stretch_per_month"):
+            spec = rules_mod.BY_KEY[key]
+            if form.get(key) in (None, ""):
+                continue
+            try:
+                value = rules_mod.coerce(spec, form.get(key))
+            except (ValueError, TypeError) as exc:
+                errors.append(f"{spec.label}: {exc}")
+                continue
+            if value == spec.default:
+                db.clear_setting(key)
+            else:
+                db.set_setting(key, value)
+        if errors:
+            return back(request, "/start#rhythm", error=" ".join(errors))
+        setup_mod.mark(db, "rhythm")
+        return back(request, "/start#rhythm", message="Saved. Every other house rule is under Settings.")
+
+    @app.post("/start/town")
+    def start_town(request: Request, name: str = Form(...), region: str = Form(""), in_town: str = Form("")):
+        def run() -> str:
+            town = setup_mod.add_town(db, geo, name, region=region, in_town=in_town == "1")
+            drive = (f"{town['drive']} minutes from home" if town["drive"] is not None
+                     else "drive time not worked out yet")
+            return f"Added {town['name']} ({town['label']}): {drive}."
+        return start_do(request, "towns", run)
+
+    @app.post("/start/drives")
+    def start_drives(request: Request):
+        def run() -> str:
+            result = setup_mod.recompute_drives(db, geo, planner.rules())
+            missing = f" No location yet for: {', '.join(result['missing'])}." if result["missing"] else ""
+            return f"Drive times worked out for {result['updated']} towns.{missing}"
+        return start_do(request, "towns", run)
+
+    @app.post("/start/equipment")
+    def start_equipment(request: Request, preset: str = Form(""), name: str = Form("")):
+        def run() -> str:
+            added = setup_mod.add_equipment(db, preset, name)
+            return f"Added {added}. Its season and weather limits are under Settings."
+        return start_do(request, "equipment", run)
+
+    @app.post("/start/find")
+    def start_find(request: Request):
+        need(request, planner_only=True)
+        result = claude.discover(seed=True)
+        if not result["used"]:
+            return back(request, "/start#ideas", error=result["note"])
+        if not result["found"]:
+            return back(request, "/start#ideas", error="The search found nothing new to add.")
+        return back(request, "/ideas?status=inbox",
+                    message=f"{result['found']} places found. Approve the ones you want in the idea bank.")
+
+    @app.post("/start/skip/{step}")
+    def start_skip(request: Request, step: str):
+        need(request, planner_only=True)
+        if step not in {"rhythm", "towns", "passes", "equipment", "people", "lookups"}:
+            raise HTTPException(404, "No such step.")
+        setup_mod.mark(db, step)
+        return back(request, "/start")
+
     # --- settings -----------------------------------------------------------------------------
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -743,7 +858,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     @app.post("/settings/pass")
     def settings_pass(request: Request, id: int = Form(0), name: str = Form(""), kind: str = Form("membership"),
                       people: str = Form(""), start_date: str = Form(""), expiry_date: str = Form(""),
-                      held: str = Form(""), cost: str = Form(""), notes: str = Form(""), delete: str = Form("")):
+                      held: str = Form(""), cost: str = Form(""), notes: str = Form(""), delete: str = Form(""),
+                      next: str = Form("")):
         need(request, planner_only=True)
         if delete and id:
             db.run("DELETE FROM pass_ideas WHERE pass_id = ?", [id])
@@ -761,7 +877,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         else:
             from .db import slug
             db.insert("passes", key=f"{slug(name)}-{planner.now():%H%M%S}", **fields)
-        return back(request, "/settings#passes", message="Saved.")
+        return back(request, "/start#passes" if next == "start" else "/settings#passes", message="Saved.")
 
     @app.post("/settings/cover")
     def settings_cover(request: Request, pass_id: int = Form(0), idea_id: int = Form(0),
@@ -793,7 +909,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
 
     @app.post("/settings/person")
     def settings_person(request: Request, name: str = Form(...), identity: str = Form(""),
-                        role: str = Form("household"), password: str = Form(""), delete: int = Form(0)):
+                        role: str = Form("household"), password: str = Form(""), delete: int = Form(0),
+                        next: str = Form("")):
         user = need(request, planner_only=True)
         if delete:
             if delete == user["id"]:
@@ -804,15 +921,19 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             return back(request, "/settings#people", error="Use a password of at least 8 characters.")
         db.upsert_user(name.strip(), role if role in {"planner", "household"} else "household",
                        identity.strip() or None, auth.hash_password(password) if password else None)
-        return back(request, "/settings#people", message="Saved.")
+        return back(request, "/start#people" if next == "start" else "/settings#people", message="Saved.")
 
     @app.post("/settings/town")
     def settings_town(request: Request, name: str = Form(...), region: str = Form(""), drive: str = Form(""),
                       lat: str = Form(""), lon: str = Form("")):
         need(request, planner_only=True)
         try:
-            db.upsert_town(name.strip(), region.strip() or None, int(drive) if drive.strip() else None,
-                           float(lat) if lat.strip() else None, float(lon) if lon.strip() else None)
+            minutes = int(drive) if drive.strip() else None
+            before = db.town(name.strip())
+            typed = minutes is not None and (before is None or before["drive"] != minutes)
+            db.upsert_town(name.strip(), region.strip() or None, minutes,
+                           float(lat) if lat.strip() else None, float(lon) if lon.strip() else None,
+                           drive_source="person" if typed else None)  # a typed drive is never recomputed
         except ValueError:
             return back(request, "/settings#towns", error="Drive minutes and coordinates must be numbers.")
         return back(request, "/settings#towns", message="Saved.")

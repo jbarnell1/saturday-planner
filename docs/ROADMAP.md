@@ -12,8 +12,11 @@ It is used by one household. Expect rough edges, and tell me about them.
 
 - **United States forecasts only.** The forecast comes from api.weather.gov. Outside the US, set
   `SAT_FORECAST=off`: plans still work, outdoor ideas are just not checked against the weather.
-- **Drive times are numbers you enter.** There is no routing service. Travel between two stops
-  in different towns is estimated from the difference in their drive times from home.
+- **Drive times are per town.** Setup works out the drive from the middle of your home town to
+  the middle of each town, with a margin. A place far from its town's middle needs its own
+  drive time typed on the idea. Travel between two stops in different towns is estimated from
+  the difference in their drive times from home.
+- **Setup finds towns in the United States** unless you enter coordinates yourself.
 - **One household per install.** There is no notion of several families.
 - **The Claude jobs are tested against a stand-in client on every push, and against the real API
   only by hand.** Each has run live once (see ACCEPTANCE.md). A few real weeks are the real

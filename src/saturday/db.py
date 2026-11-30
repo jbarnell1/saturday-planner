@@ -175,6 +175,7 @@ MIGRATIONS = [
     ("ideas", "cost_checked_on", "TEXT"),
     ("stops", "confirmed_by", "TEXT NOT NULL DEFAULT ''"),
     ("stops", "hours_note", "TEXT NOT NULL DEFAULT ''"),
+    ("towns", "drive_source", "TEXT NOT NULL DEFAULT ''"),   # "person" once someone typed it
 ]
 IDEA_FIELDS = [
     "key", "name", "town", "area", "address", "drive", "role", "category", "cost", "cost_notes",
@@ -331,14 +332,15 @@ class DB:
         return self.one("SELECT * FROM towns WHERE lower(name) = lower(?)", [name])
 
     def upsert_town(self, name: str, region: str | None = None, drive: int | None = None,
-                    lat: float | None = None, lon: float | None = None) -> None:
+                    lat: float | None = None, lon: float | None = None, drive_source: str | None = None) -> None:
         found = self.town(name)
         if found:
-            fields = {k: v for k, v in
-                      {"region": region, "drive": drive, "lat": lat, "lon": lon}.items() if v is not None}
+            fields = {k: v for k, v in {"region": region, "drive": drive, "lat": lat, "lon": lon,
+                                        "drive_source": drive_source}.items() if v is not None}
             self.update("towns", found["id"], **fields)
         else:
-            self.insert("towns", name=name, region=region or name, drive=drive, lat=lat, lon=lon)
+            self.insert("towns", name=name, region=region or name, drive=drive, lat=lat, lon=lon,
+                        drive_source=drive_source or "")
 
     # --- ideas --------------------------------------------------------------------------------
 

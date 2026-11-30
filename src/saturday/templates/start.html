@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Set up · Saturday Planner{% endblock %}
+{% macro chip(step) %}
+  {% if step.done %}<span class="tag active">Done</span>
+  {% elif step.needed %}<span class="tag warn">To do</span>
+  {% else %}<span class="tag">Optional</span>{% endif %}
+{% endmacro %}
+{% macro skip(step) %}
+  {% if not step.done and not step.needed %}
+  <form method="post" action="{{ base }}/start/skip/{{ step.key }}"><button class="mini">Nothing to add here</button></form>
+  {% endif %}
+{% endmacro %}
+{% block content %}
+<p class="eyebrow">Set up</p>
+<h1>{{ "You are set up" if complete else "A few questions, once" }}</h1>
+<p class="lede">{{ done_count }} of {{ step_list|length }} done. Everything here can be changed later under Settings.</p>
+<div class="meter wide"><span class="bar"><i style="width: {{ (done_count / step_list|length * 100)|round|int }}%"></i></span></div>
+
+<details class="card group" id="family" {{ "open" if not steps.family.done }}>
+  <summary><h2>{{ steps.family.title }}</h2>{{ chip(steps.family) }}</summary>
+  <p class="fine">First names and, for children, the month they were born. Admission prices go by age, and this is all Claude is ever told about anyone.</p>
+  <form method="post" action="{{ base }}/start/family" class="stack">
+    {% for p in family %}
+    <div class="person-row">
+      <input name="name" value="{{ p.name or '' }}" placeholder="First name" aria-label="First name" maxlength="40">
+      <select name="role" aria-label="Adult or child">
+        <option value="adult" {% if p.role != "child" %}selected{% endif %}>Adult</option>
+        <option value="child" {% if p.role == "child" %}selected{% endif %}>Child</option>
+      </select>
+      <input name="born" type="month" value="{{ (p.born or '')[:7] }}" aria-label="Born (children)">
+    </div>
+    {% endfor %}
+    <button class="btn small">Save the family</button>
+  </form>
+</details>
+
+<details class="card group" id="home" {{ "open" if not steps.home.done }}>
+  <summary><h2>{{ steps.home.title }}</h2>{{ chip(steps.home) }}</summary>
+  {% if steps.home.done %}
+  <p>Home is <strong>{{ r.home_town }}</strong>. Drive times are worked out from the middle of town.</p>
+  {% endif %}
+  <p class="fine">A town or a ZIP is enough: no street address is needed, and none is ever sent to Claude. It is used to work out how long the drive is to each town.</p>
+  <form method="post" action="{{ base }}/start/home" class="inline-form" data-busy="Finding…">
+    <label>Town and state, or ZIP<input name="q" required placeholder="Maple Falls, Iowa" {{ "" if can_find else "disabled" }}></label>
+    <button class="btn small" {{ "" if can_find else "disabled" }}>{{ "Change" if steps.home.done else "Find it" }}</button>
+  </form>
+  {% if not can_find %}<p class="fine">Finding towns by name is switched off on this install. Enter the coordinates under Settings, Home base.</p>{% endif %}
+</details>
+
+<details class="card group" id="rhythm" {{ "open" if steps.home.done and not steps.rhythm.done }}>
+  <summary><h2>{{ steps.rhythm.title }}</h2>{{ chip(steps.rhythm) }}</summary>
+  <p class="fine">The house rules every plan has to keep. These are the main ones; the rest are under Settings with the same defaults.</p>
+  <form method="post" action="{{ base }}/start/rhythm" class="stack">
+    <label>Monthly budget for outings<span class="money-input"><span>$</span><input name="monthly_budget" type="number" min="0" step="1" value="{{ r.monthly_budget|round|int }}"></span></label>
+    <div class="grid-3">
+      <label>Leave no earlier than<input name="leave_earliest" type="time" value="{{ r.leave_earliest }}"></label>
+      <label>Leave no later than<input name="leave_latest" type="time" value="{{ r.leave_latest }}"></label>
+      <label>Home by<input name="home_by" type="time" value="{{ r.home_by }}"><small>Nap time, or lunch.</small></label>
+    </div>
+    <div class="grid-3">
+      <label>Out-of-town Saturdays a month, at least<input name="out_of_town_min" type="number" min="0" value="{{ r.out_of_town_min }}"></label>
+      <label>At most<input name="out_of_town_max" type="number" min="0" value="{{ r.out_of_town_max }}"></label>
+      <label>Longer days a month, at most<input name="nap_stretch_per_month" type="number" min="0" value="{{ r.nap_stretch_per_month }}"><small>Home later, nap in the car or skipped.</small></label>
+    </div>
+    <button class="btn small">Save</button>
+  </form>
+</details>
+
+<details class="card group" id="towns" {{ "open" if steps.home.done and not steps.towns.done }}>
+  <summary><h2>{{ steps.towns.title }}</h2>{{ chip(steps.towns) }}</summary>
+  <p class="fine">Each idea belongs to a town, and the town sets the drive. Towns in one area (a metro and its suburbs) can share an area name.</p>
+  {% if towns %}
+  <ul class="list">
+    {% for t in towns %}
+    <li><span class="when">{{ t.drive ~ " min" if t.drive is not none else "?" }}</span>
+      {% set facts = [t.region if t.region != t.name else "", "in town" if t.region in r.in_town_regions else "", "typed by you" if t.drive_source == "person" else "", "no location yet" if t.lat is none else ""]|select|list %}
+      <span>{{ t.name }}<small>{{ facts|join(" · ") }}</small></span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="{{ base }}/start/town" class="grid-form" data-busy="Finding…">
+    <label>Town and state<input name="name" required placeholder="Cedar Bend, Iowa" {{ "" if can_find else "disabled" }}></label>
+    <label>Area, if it is part of one<input name="region" placeholder="optional"></label>
+    <label class="tick"><input type="checkbox" name="in_town" value="1"><span>Counts as in town</span></label>
+    <button class="btn small" {{ "" if can_find else "disabled" }}>Add town</button>
+  </form>
+  <div class="actions">
+    <form method="post" action="{{ base }}/start/drives" data-busy="Working…"><button class="btn small ghost" {{ "" if can_route and steps.home.done else "disabled" }}>Work out drive times again</button></form>
+    {{ skip(steps.towns) }}
+  </div>
+  <p class="fine">{{ attribution }} A margin of {{ r.drive_padding_percent }}% is added. A drive time you type under Settings is never overwritten.</p>
+</details>
+
+<details class="card group" id="passes" {{ "open" if steps.home.done and not steps.passes.done }}>
+  <summary><h2>{{ steps.passes.title }}</h2>{{ chip(steps.passes) }}</summary>
+  <p class="fine">A zoo or museum membership counts as free admission, and the planner warns you 60 days before one runs out. Say what each one covers under Settings once your ideas are in.</p>
+  {% if passes %}
+  <ul class="list">{% for p in passes %}<li><span class="when">{{ "Held" if p.held else "Not yet" }}</span><span>{{ p.name }}<small>{{ "expires " ~ p.expiry_date if p.expiry_date else "no expiry date set" }}</small></span></li>{% endfor %}</ul>
+  {% endif %}
+  <form method="post" action="{{ base }}/settings/pass" class="grid-form">
+    <input type="hidden" name="next" value="start"><input type="hidden" name="held" value="1">
+    <label>Name<input name="name" required placeholder="Zoo membership"></label>
+    <label>Kind<select name="kind"><option value="membership">Membership</option><option value="pass">Pass with a visit limit</option></select></label>
+    <label>Expires<input type="date" name="expiry_date"></label>
+    <button class="btn small">Add</button>
+  </form>
+  <div class="actions">{{ skip(steps.passes) }}</div>
+</details>
+
+<details class="card group" id="equipment" {{ "open" if steps.home.done and not steps.equipment.done }}>
+  <summary><h2>{{ steps.equipment.title }}</h2>{{ chip(steps.equipment) }}</summary>
+  <p class="fine">Things you own that open up free outings. An idea that needs one is only proposed in its season and its weather.</p>
+  {% if equipment %}
+  <ul class="list">{% for g in equipment %}<li><span class="when">{{ "Owned" if g.owned else "No" }}</span><span>{{ g.name }}<small>{{ g.notes }}</small></span></li>{% endfor %}</ul>
+  {% endif %}
+  <div class="actions">
+    {% for key, p in presets.items() %}{% if key not in equipment|map(attribute="key")|list %}
+    <form method="post" action="{{ base }}/start/equipment"><input type="hidden" name="preset" value="{{ key }}"><button class="chip">{{ p.name }}</button></form>
+    {% endif %}{% endfor %}
+  </div>
+  <form method="post" action="{{ base }}/start/equipment" class="inline-form">
+    <label>Something else<input name="name" placeholder="Scooters" maxlength="40"></label>
+    <button class="btn small ghost">Add</button>
+  </form>
+  <div class="actions">{{ skip(steps.equipment) }}</div>
+</details>
+
+<details class="card group" id="ideas" {{ "open" if steps.home.done and not steps.ideas.done }}>
+  <summary><h2>{{ steps.ideas.title }}</h2>{{ chip(steps.ideas) }}</summary>
+  <p>{{ ideas }} idea{{ "" if ideas == 1 else "s" }} in the bank{% if inbox %}, {{ inbox }} waiting in the <a href="{{ base }}/ideas?status=inbox">inbox</a> for your approval{% endif %}.</p>
+  <p class="fine">The planner needs at least a handful to choose from. Claude can search the web for standing places near home (children's museums, zoos, libraries, parks, coffee shops, thrift stores) and file them in the inbox. Nothing enters the bank until you approve it. About 15 cents.</p>
+  <div class="actions">
+    <form method="post" action="{{ base }}/start/find" data-busy="Searching, about a minute…"><button class="btn small" {{ "" if claude_ok and steps.home.done else "disabled" }}>Find places near {{ r.home_town if steps.home.done else "home" }}</button></form>
+    <a class="btn small ghost" href="{{ base }}/add">Add one yourself</a>
+  </div>
+  {% if not claude_ok %}<p class="fine">The search needs Claude: {{ claude_why }}.</p>{% endif %}
+</details>
+
+<details class="card group" id="people" {{ "open" if steps.home.done and not steps.people.done }}>
+  <summary><h2>{{ steps.people.title }}</h2>{{ chip(steps.people) }}</summary>
+  <p class="fine">You plan and approve. Anyone you add as household sees the plan once it has been talked over, plus Surprise me and quick add.</p>
+  <ul class="list">{% for p in people %}<li><span class="when">{{ p.role|capitalize }}</span><span>{{ p.name }}<small>{{ p.identity or "no sign-in yet" }}</small></span></li>{% endfor %}</ul>
+  <form method="post" action="{{ base }}/settings/person" class="grid-form">
+    <input type="hidden" name="next" value="start"><input type="hidden" name="role" value="household">
+    <label>First name<input name="name" required></label>
+    <label>{{ "Tailscale sign-in (email)" if auth_mode == "tailscale" else "Sign-in name" }}<input name="identity" autocapitalize="none" required></label>
+    {% if auth_mode == "local" %}<label>Password<input name="password" type="password" minlength="8" autocomplete="new-password"></label>{% endif %}
+    <button class="btn small">Add</button>
+  </form>
+  <div class="actions">{{ skip(steps.people) }}</div>
+</details>
+
+<details class="card group" id="lookups" {{ "open" if steps.home.done and not steps.lookups.done }}>
+  <summary><h2>{{ steps.lookups.title }}</h2>{{ chip(steps.lookups) }}</summary>
+  <ul class="list">
+    <li><span class="when">{{ "On" if claude_ok else "Off" }}</span><span>Claude<small>{{ "Picks and explains the options, and searches for missing prices." if claude_ok else "Without it the rules engine plans alone: " ~ claude_why ~ "." }}</small></span></li>
+    <li><span class="when">{{ "On" if maps_key else "Off" }}</span><span>Google Maps<small>{{ "Opening hours are looked up each week and confirmed for the date." if maps_key else "Without a key, hours are typed in and confirmed by hand." }}</small></span></li>
+  </ul>
+  <p class="fine">Both are keys in the server's settings file, not something to enter here. See the README.</p>
+  <div class="actions">{{ skip(steps.lookups) }}</div>
+</details>
+
+{% if complete %}
+<a class="btn" href="{{ base }}/plan">Go to this Saturday's plan</a>
+{% endif %}
+{% endblock %}

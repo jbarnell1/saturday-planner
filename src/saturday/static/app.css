@@ -430,3 +430,7 @@ tbody th small, td small { display: block; font-weight: 400; font-size: .76rem; 
 .maps .actions { margin: 10px 0 0; align-items: center; }
 .maps .lookup { display: flex; gap: 8px; flex: 1 1 100%; align-items: center; }
 .maps .lookup input[name=search_as] { margin-top: 0; flex: 1; min-width: 0; }
+
+.person-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 140px; gap: 6px; }
+.person-row input, .person-row select { margin-top: 0; min-width: 0; }
+.group > summary .tag { flex: none; }

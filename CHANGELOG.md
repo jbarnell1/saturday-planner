@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- **The price search asks about one place at a time.** Asked about eight at once, it priced two
+  and gave up; one per request found all eight in the first live run, for about two cents each.
+
 ## 0.2.0
 
 The planner looks things up, so opening hours and prices do not have to be typed in.

@@ -190,9 +190,10 @@ The full list with comments is in [.env.example](.env.example).
 
 ## Project status and roadmap
 
-Version 0.1.0, used by one household. Everything in the list above is built and tested, but it
-is new: expect rough edges. Forecasts are United States only, drive times are numbers you enter,
-and the Claude jobs have run against the real API only a handful of times, not for real weeks yet.
+Used by one household so far. Everything in the list above is built and tested, but it is new:
+expect rough edges. Forecasts are United States only, drive times are worked out per town and
+not per place, and the Claude jobs have run against the real API only a handful of times, not
+for real weeks yet.
 The honest list is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it was built

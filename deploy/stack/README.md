@@ -7,14 +7,21 @@ sidecar, reachable only on your tailnet at its own name, with sign-in by tailnet
 mkdir -p /srv/stacks/saturday && cd /srv/stacks/saturday
 curl -fsSLO https://raw.githubusercontent.com/jbarnell1/saturday-planner/main/deploy/stack/compose.yaml
 curl -fsSLO https://raw.githubusercontent.com/jbarnell1/saturday-planner/main/deploy/stack/serve.json
+curl -fsSLO https://raw.githubusercontent.com/jbarnell1/saturday-planner/main/deploy/stack/check.sh
+curl -fsSLO https://raw.githubusercontent.com/jbarnell1/saturday-planner/main/deploy/stack/set-key.sh
 curl -fsSL -o .env https://raw.githubusercontent.com/jbarnell1/saturday-planner/main/deploy/stack/env.example
-chmod 600 .env && mkdir -p data seed tailscale && sudo chown 1000 data
+chmod 600 .env && chmod +x check.sh set-key.sh && mkdir -p data seed tailscale && sudo chown 1000 data
 # edit .env: TS_AUTHKEY, TAILNET, ANTHROPIC_API_KEY
 # put your seed file at seed/seed.yaml (docs/SEED.md)
 docker compose up -d
 ```
 
 Then open `https://saturday.<your tailnet>`.
+
+## Adding the API key later
+
+`sudo ./set-key.sh` asks for the key without showing it, saves it in `.env` and restarts the
+app. Until then the rules engine plans alone and the planning page says so.
 
 ## How sign-in works here
 

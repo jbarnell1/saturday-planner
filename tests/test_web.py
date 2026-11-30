@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import date
+from html import unescape
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
 
+from saturday.plans import route_url
 from saturday.web import create_app
 
 SAT = date(2027, 3, 6)
@@ -70,6 +73,51 @@ def test_the_whole_week_from_options_to_wrap_up(client, db, clock, app):
     done = db.plan(plan["id"])
     assert done["status"] == "done" and done["actual_cost"] == 21.5 and done["rating_kids"] == 3
     assert planner.counters(date(2027, 3, 13)).spent == 21.5
+
+
+def test_a_route_link_carries_every_stop_in_order_and_no_starting_point():
+    stops = [
+        {"idea_id": 1, "name": "Maple Falls Zoo", "address": "100 Zoo Rd, Maple Falls", "town": "Maple Falls"},
+        {"idea_id": None, "name": "Lunch out", "address": "", "town": "Maple Falls"},
+        {"idea_id": 2, "name": "Tin Cup | Coffee", "address": "", "town": "Maple Falls"},
+        {"idea_id": 3, "name": "Front Street shops", "address": "", "town": "Cedar Bend"},
+    ]
+    query = parse_qs(urlparse(route_url(stops, {1: "place-zoo", 2: "place-cup", 3: "place-shops"})).query)
+    assert query == {
+        "api": ["1"], "travelmode": ["driving"],
+        "waypoints": ["Maple Falls Zoo, 100 Zoo Rd, Maple Falls|Tin Cup   Coffee, Maple Falls"],
+        "waypoint_place_ids": ["place-zoo|place-cup"],
+        "destination": ["Front Street shops, Cedar Bend"], "destination_place_id": ["place-shops"],
+    }, "no origin: Maps starts from where the phone is, and a stop that is not a place is left out"
+
+    partly = parse_qs(urlparse(route_url(stops, {1: "place-zoo"})).query)
+    assert "waypoint_place_ids" not in partly and "destination_place_id" not in partly, "one ID per stop, or none"
+    assert partly["waypoints"] == query["waypoints"]
+
+    one = route_url(stops[:1])
+    assert one.startswith("https://www.google.com/maps/dir/?api=1&destination=Maple+Falls+Zoo") and "waypoints" not in one
+    assert route_url(stops[1:2]) is None and route_url([]) is None
+
+
+def test_the_plan_and_the_household_page_link_to_the_whole_route(client, db, app):
+    planner = app.state.planner
+    client.post("/plan/generate", data={"date": SAT.isoformat()})
+    assert "Open route in Google Maps" not in client.get("/plan").text, "not on options still on the table"
+    client.post(f"/plan/{planner.options(SAT)[0]['id']}/decide")
+    plan = planner.current(SAT)
+    first = next(s for s in plan["stops"] if s["idea_id"])
+    db.update_idea(first["idea_id"], place_id="place-first")
+    page = client.get("/plan").text
+    assert "Open route in Google Maps" in page
+    link = unescape(page.split('class="btn ghost route" href="')[1].split('"')[0])
+    assert link.startswith("https://www.google.com/maps/dir/?api=1&") and quote_plus(first["name"]) in link
+    for stop in plan["stops"]:
+        if stop["idea_id"]:
+            client.post(f"/stop/{stop['id']}/confirm", data={"confirmed": "1"})
+    client.post(f"/plan/{plan['id']}/discuss")
+    as_household(client, db)
+    home = client.get("/").text
+    assert "Open route in Google Maps" in home and 'target="_blank" rel="noopener"' in home
 
 
 def test_household_role_sees_only_the_discussed_plan_and_cannot_plan(client, db, app):

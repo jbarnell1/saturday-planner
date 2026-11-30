@@ -156,6 +156,7 @@ p { margin: 0 0 10px; }
 .btn:hover { filter: brightness(1.06); }
 .btn.ghost { background: transparent; color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); }
 .btn.small { min-height: 44px; padding: 0 14px; font-size: .92rem; border-radius: 12px; }
+.btn.route { display: flex; justify-content: center; text-align: center; margin: 6px 0 14px; }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
 .btn.busy { opacity: .7; pointer-events: none; }
 .link, .mini {

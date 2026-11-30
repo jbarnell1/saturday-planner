@@ -56,6 +56,12 @@
 </ol>
 {% endmacro %}
 
+{% macro route(plan) %}
+  {% if plan.route_url %}
+  <a class="btn ghost route" href="{{ plan.route_url }}" target="_blank" rel="noopener">Open route in Google Maps</a>
+  {% endif %}
+{% endmacro %}
+
 {% macro weather(plan) %}
   {% if plan.forecast %}
   <p class="weather">

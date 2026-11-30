@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- **Open route in Google Maps.** A decided plan, and the plan on the household page, has one
+  link that opens Google Maps with every stop in order. It starts from wherever your phone is,
+  so no home address is needed, and ends at the last stop. A stop that is not a place ("Lunch
+  out") is left out. Where an idea is matched to a Google place, the link carries its place ID
+  so Maps opens that exact place. It is only a link: nothing goes to Google until you tap it.
+
 ## 0.4.0
 
 - **Drive times from Google Maps.** With a Google Maps key that has the Routes API enabled and

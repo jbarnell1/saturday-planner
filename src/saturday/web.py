@@ -31,7 +31,7 @@ from .geo import ATTRIBUTION, Geo
 from .holidays import holiday_name
 from .notify import Notifier
 from .places import PlacesError, is_fresh
-from .plans import KIND_LABEL, TURN_DOWN_REASONS, WINDOWS, PlanError, Planner, clock_label
+from .plans import KIND_LABEL, TURN_DOWN_REASONS, WINDOWS, PlanError, Planner, clock_label, route_url
 from .scheduler import SCHEDULE, Jobs, Scheduler, pass_warnings, verification_queue
 from .seed import load_seed, parse_hours
 
@@ -196,6 +196,12 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         plan["waiting"] = planner.unconfirmed_stops(plan)
         plan["day"] = date.fromisoformat(plan["date"])
         plan["kind_label"] = KIND_LABEL.get(plan["kind"], "")
+        matched = {}
+        for stop in plan["stops"]:
+            idea = db.idea(stop["idea_id"]) if stop["idea_id"] else None
+            if idea and idea.get("place_id"):
+                matched[stop["idea_id"]] = idea["place_id"]
+        plan["route_url"] = route_url(plan["stops"], matched)
         return plan
 
     # --- sign-in ------------------------------------------------------------------------------

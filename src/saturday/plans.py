@@ -15,6 +15,7 @@ import secrets
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
+from urllib.parse import urlencode
 
 from . import engine
 from .config import Settings
@@ -497,6 +498,36 @@ class Planner:
             "counters": self.counters(saturday),
             "holiday": holiday_name(saturday) or holiday_weekend(saturday),
         }
+
+
+def route_url(stops: list[dict], place_ids: dict[int, str] | None = None) -> str | None:
+    """One Google Maps link for the whole outing: every stop that is a place, in order.
+
+    It is only a link. Nothing is asked of Google until a person taps it. No starting point is
+    given, so Maps starts from wherever the phone is, and no home address is needed. The route
+    ends at the last stop. A stop that is not a place ("Lunch out") is left out. Where an idea
+    is matched to a Google place its place ID goes along, so Maps opens that exact place and
+    not whatever the name happens to find."""
+    place_ids = place_ids or {}
+    places = [stop for stop in stops if stop.get("idea_id")]
+    if not places:
+        return None
+
+    def words(stop: dict) -> str:
+        text = f"{stop['name']}, {stop.get('address') or stop.get('town') or ''}".strip(", ")
+        return text.replace("|", " ")  # the bar separates stops in the link
+
+    *between, last = places
+    params = {"api": "1", "destination": words(last)}
+    if place_ids.get(last["idea_id"]):
+        params["destination_place_id"] = place_ids[last["idea_id"]]
+    if between:
+        params["waypoints"] = "|".join(words(stop) for stop in between)
+        ids = [place_ids.get(stop["idea_id"]) for stop in between]
+        if all(ids):  # Maps wants one ID for every stop in between, or none
+            params["waypoint_place_ids"] = "|".join(ids)
+    params["travelmode"] = "driving"
+    return "https://www.google.com/maps/dir/?" + urlencode(params)
 
 
 def clock_label(minutes: int) -> str:

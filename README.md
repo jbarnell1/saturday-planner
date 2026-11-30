@@ -63,6 +63,8 @@ is unavailable the rules engine plans alone.
 - **It learns, and you can read what it learned.** Every option and what became of it is logged.
   Notes like "outdoor plans under 45°F get turned down" need three supporting events before they
   count, can be edited, pinned, deleted and undone, and never loosen a rule.
+- **The whole route in one tap.** The plan links to Google Maps with every stop in order,
+  starting from wherever your phone is.
 - **Weather with a backup.** The forecast is re-checked Thursday and Friday evening. An outdoor
   plan that fails the weather rule is flagged, with its indoor backup one tap away.
 - **Memberships and passes pay for themselves.** Member admissions count as $0, visits on a pass
@@ -157,7 +159,8 @@ evening or a full day.
 - **Your ntfy server**, only if you set `SAT_NTFY_URL`.
 
 Nothing else. The pages load no fonts, scripts or images from other hosts, and there is no
-telemetry.
+telemetry. Links to Google Maps (a stop's address, the whole route) are plain links: they send
+nothing until you tap one, and then it is your phone that opens Maps, not the server.
 
 ## Configuration
 

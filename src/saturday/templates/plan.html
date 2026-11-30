@@ -64,6 +64,7 @@
   </div>
   {% endif %}
   {{ m.timeline(current, base, swap=editable and current.status == "decided", confirm=editable and current.status == "decided") }}
+  {{ m.route(current) }}
   {{ m.weather(current) }}
   {{ m.packing(current) }}
   {% if current.reasons %}

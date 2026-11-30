@@ -31,6 +31,7 @@ log = logging.getLogger("saturday.claude")
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 WEB_SEARCH_TOOL = "web_search_20260209"
 MEMORY_TOOL = {"type": "memory_20250818", "name": "memory"}
+EM_DASH = chr(0x2014)  # models like them; the house style does not
 WILDCARD_REASON = "Wildcard: picked without the learned notes, to keep trying new things"
 
 
@@ -421,7 +422,7 @@ class ToolBox:
         elif len(existing) >= self.max_options:
             raise ToolError(f"There are already {len(existing)} options. Pass `replaces` with the "
                             "plan_id of the one this should replace.")
-        reasons = [re.sub(r"\s+", " ", str(r)).replace("—", ", ").strip()[:200]
+        reasons = [re.sub(r"\s+", " ", str(r)).replace(EM_DASH, ", ").strip()[:200]
                    for r in (args.get("reasons") or []) if str(r).strip()][:3]
         kids_only = next((r for r in draft.reasons if r.startswith("Kids-only")), None)
         if reasons:
@@ -813,7 +814,7 @@ class Claude:
                 chosen = next((d for d in shortlist if d.idea_ids[0] == answer.get("idea_id")), None)
                 if chosen is not None:
                     pick, used = chosen, True
-                    reason = _clip(str(answer.get("reason") or reason).replace("—", ", "), 200)
+                    reason = _clip(str(answer.get("reason") or reason).replace(EM_DASH, ", "), 200)
             except (Unavailable, ValueError, KeyError, TypeError):
                 pass
         event_id = self.db.add_event(
@@ -914,6 +915,7 @@ def _plain(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text or "")
     text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text)
     text = re.sub(r"(?m)^\s*[-*]\s+", "", text)
+    text = text.replace(f" {EM_DASH} ", ", ").replace(EM_DASH, ", ")
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 

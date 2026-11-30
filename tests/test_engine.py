@@ -649,7 +649,7 @@ def test_unchecked_hours_come_from_the_setting_and_are_flagged():
 def test_claudes_note_file_is_read_with_or_without_the_separator_line():
     from saturday.memory import parse
     assert parse("evidence: 4\n---\nCoffee after the kid stop rates best.") == ("Coffee after the kid stop rates best.", 4)
-    assert parse("evidence: 1\nA Lawrence plan was turned down as too far.") == ("A Lawrence plan was turned down as too far.", 1)
+    assert parse("evidence: 1\nA Lakeside plan was turned down as too far.") == ("A Lakeside plan was turned down as too far.", 1)
     assert parse("status: tentative\nevidence: 2\nfirst_seen: 2026-12-01\n\nTwo lines\nof text.") == ("Two lines of text.", 2)
     assert parse("Just the note.") == ("Just the note.", None)
 

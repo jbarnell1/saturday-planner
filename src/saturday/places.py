@@ -68,29 +68,30 @@ def is_activity(idea_name: str) -> bool:
 
 
 def same_place(idea_name: str, google_name: str, types: list[str] | None = None,
-               primary_type: str = "") -> bool:
+               primary_type: str = "", town: str = "") -> bool:
     """Is Google's result the place the idea means? It is better to miss than to link wrongly:
     a wrong link plans on some other place's hours.
 
     - An idea named for an activity ("Thrift loop", "Main Street stroll") is never linked.
     - A result that is a town or a district, not a venue, is never accepted.
-    - Otherwise one name must contain the other: either every word of the idea's venue name is
-      in Google's name ("Watkins Museum of History" in "Watkins Community Museum-History"), or
-      every word of Google's name is in the idea's and it covers at least half of the venue
-      name, or starts the same way and is not a park standing in for something inside it.
+    - Otherwise one name must contain the other. Either every word of the idea's venue name is
+      in Google's name ("Watson Museum of History" in "Watson Community Museum-History"). Or
+      every word of Google's name, leaving out the town, is in the venue name and covers more
+      than half of it. Or Google's name is the start of the venue name ("KidZone" for "KidZone
+      at the County Museum") and is not a park standing in for something inside it.
     """
     if is_activity(idea_name) or set(types or []) & AREAS or primary_type in AREAS:
         return False
-    whole, venue, google = _word_list(idea_name), _word_list(venue_part(idea_name)), _word_list(google_name)
+    venue, google = _word_list(venue_part(idea_name)), _word_list(google_name)
     if not venue or not google:
         return False
     if set(venue) <= set(google):
         return True
-    if set(google) <= set(whole):
-        if len(set(google)) / len(set(venue)) >= 0.5:
-            return True
-        return google[0] == whole[0] and primary_type != "park"
-    return False
+    if set(google) <= set(venue) and google[0] == venue[0] and primary_type != "park":
+        return True
+    # "Maple Falls Zoo" is not "Zoo Lights" just because the town's name drops out.
+    local = [w for w in google if w not in _words(town)]
+    return bool(local) and set(local) <= set(venue) and len(set(local)) / len(set(venue)) > 0.5
 
 
 def _span(open_point: dict, close_point: dict | None) -> list[str]:
@@ -247,7 +248,7 @@ class Places:
             return places[0] if places else None
         return next((p for p in places
                      if same_place(name, (p.get("displayName") or {}).get("text", ""), p.get("types"),
-                                   p.get("primaryType", ""))), None)
+                                   p.get("primaryType", ""), town)), None)
 
     def details(self, place_id: str) -> dict:
         return self._call("place-details", "GET", f"{BASE}/places/{place_id}", FIELDS)

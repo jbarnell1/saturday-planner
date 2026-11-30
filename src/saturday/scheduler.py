@@ -183,7 +183,7 @@ class Jobs:
                 except PlacesError as exc:
                     failed += 1
                     log.warning("lookup for %s failed: %s", idea["name"], exc)
-                    if failed >= 3:
+                    if failed >= 3 or "429" in str(exc):  # a quota is used up: asking again cannot help
                         out.append(f"Google Maps lookups are failing: {exc}")
                         break
                     continue

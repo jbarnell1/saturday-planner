@@ -142,6 +142,13 @@ def test_it_is_better_to_miss_than_to_link_the_wrong_place():
     assert not same_place("Hollis: Valley Railway train rides", "Hollis", ["locality", "political"], "locality")
     assert not same_place("Gage Hollow mini-train and carousel", "Gage Hollow", ["park"], "park")
     assert not same_place("Riverfront walk", "Riverfront Park")
+    # Without Google saying it is a town, and with the town's own name dropped from the comparison.
+    assert not same_place("Hollis: Valley Railway train rides", "Hollis", town="Hollis")
+    assert not same_place("Zoo Lights", "Maple Falls Zoo", town="Maple Falls")
+    assert not same_place("Hollis: creamery cheese and a ridge drive", "Hollis Creamery", town="Hollis"),         "too little in common to be sure: searching by the venue's own name covers it"
+    assert same_place("Hollis creamery and a ridge drive", "Hollis Creamery", town="Hollis")
+    assert same_place("Lake Willow Trail", "Lake Willow", ["park"], "park", town="Maple Falls")
+    assert same_place("Maple Falls Zoo", "Maple Falls Zoo", town="Maple Falls")
 
 
 # --- looking an idea up ---------------------------------------------------------------------------

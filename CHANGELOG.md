@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+- **Matching, once more.** A place is no longer linked to its own town ("a train ride from
+  Hollis" is not Hollis), and a result that only shares the town's name plus one word is
+  rejected. Checked against every match and miss from the first live run.
+- The weekly lookup stops at once when Google says a daily quota is used up, and carries on
+  the next day.
+
 ## 0.2.3
 
 Fixes from the first live run of the Google Maps lookups.

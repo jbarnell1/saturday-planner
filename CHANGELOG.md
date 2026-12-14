@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- **Today** brings daily gestures, personal tasks and Saturday departure planning together.
+  The new phone and desktop layouts keep the discussed outing at its original address.
+- **Notebook and family time** connect personal reminders to dates, childcare, creative
+  time, free mornings and one-on-one plans.
+- **Routines and weekly review** track household work, estimated time and unclaimed jobs.
+- **Reflection** pairs Protestant World English Bible readings with everyday actions.
+  Daily notifications and generic reminder alerts are opt-in.
+- **Optional integrations** let Claude choose from curated gestures and read separate
+  gift and outing totals from a local budget export. See [the setup guide](docs/FAMILY.md).
+- Back up SQLite before upgrading. The app adds tables and indexes on startup.
+
 ## 0.4.1
 
 - **Open route in Google Maps.** A decided plan, and the plan on the household page, has one

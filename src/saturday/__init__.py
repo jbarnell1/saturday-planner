@@ -1,3 +1,3 @@
-"""Saturday Planner: a family outing proposed by Wednesday, inside the house rules."""
+"""Saturday Planner for everyday family life and weekly outings."""
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"

@@ -1,0 +1,41 @@
+{% macro schedule(d) %}
+  {% for event in d.events %}
+  <div class="context-row"><small>{{ event.when }}</small><strong>{{ event.title }}</strong></div>
+  {% endfor %}
+  {% for meal in d.meals %}
+  <div class="context-row meal"><small>{{ meal.slot }}</small><strong>{{ meal.title }}</strong></div>
+  {% endfor %}
+{% endmacro %}
+<section class="card context" id="day-context">
+  {% set data = household_day %}
+  <div class="title-row"><h2>At home today</h2><span class="eyebrow">{{ f.icon('lock') }} Personal</span></div>
+  {% if data.unavailable %}
+    <p class="fine">No recent update. Check the original calendar and meal plan.</p>
+  {% else %}
+    {% set current = data.days[0] %}
+    <p class="fine">Updated {{ data.updated }} · {{ tz }}</p>
+    {% if data.missing %}<p class="warn-text">Couldn’t refresh {{ data.missing|join(', ') }}.</p>{% endif %}
+    {{ schedule(current) }}
+    {% if current.tip %}<div class="context-tip"><strong>One way to help</strong><p>{{ current.tip }}</p></div>{% endif %}
+    {% if data.groceries is not none %}
+    <details class="sub-card">
+      <summary><strong>Groceries</strong><small>{{ data.groceries }} open</small></summary>
+      {% if data.shopping %}<ul class="context-shopping">{% for item in data.shopping %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+      {% if data.groceries > data.shopping|length %}<p class="fine">Some items are only visible in the original list.</p>{% endif %}
+      <p class="fine">Shared list only. Check pickup times and order status with the store.</p>
+    </details>
+    {% endif %}
+    {% if data.days|length > 1 %}
+    <details class="sub-card">
+      <summary><strong>Coming up this week</strong><small>{{ data.days[-1].day|day('short') }}</small></summary>
+      {% for d in data.days[1:] %}
+      <div class="context-date">
+        <h3>{{ d.day|day('short') }}</h3>
+        {{ schedule(d) }}
+        {% if d.tip %}<p>{{ d.tip }}</p>{% elif not d.events and not d.meals %}<small>No entries to show.</small>{% endif %}
+      </div>
+      {% endfor %}
+    </details>
+    {% endif %}
+  {% endif %}
+</section>

@@ -45,6 +45,19 @@
 .day-line a { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; text-decoration: none; }
 .day-line a span { font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--soft); }
 .routines [data-repeat-option][hidden] { display: none; }
+.context .title-row { flex-wrap: wrap; gap: 8px; }
+.context .title-row .eyebrow { margin: 0; color: var(--soft); }
+.context .title-row svg { width: 16px; height: 16px; }
+.context-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 9px 0; }
+.context-row small { min-width: 7.5rem; font-variant-numeric: tabular-nums; }
+.context-row strong { flex: 1 1 9rem; font-weight: 600; }
+.context-row.meal small { color: var(--green); }
+.context-tip { margin: 16px 0; padding: 14px 16px; background: var(--mist); border-radius: 14px; }
+.context-tip p, .context-date p { margin: 5px 0 0; }
+.context-date { border-top: 1px solid var(--line); padding: 12px 0; }
+.context-date h3 { font-family: var(--serif); font-size: 1.15rem; }
+.context-shopping { list-style: none; display: flex; flex-wrap: wrap; gap: 7px; padding: 0; }
+.context-shopping li { padding: 6px 11px; border-radius: 12px; background: var(--green-wash); font-size: .92rem; }
 .reserve small, .routine-link small { display: block; }
 .effort { padding: 16px; margin-top: 8px; background: var(--meadow); border-radius: 12px; }
 .effort progress { display: block; width: 100%; accent-color: var(--green); margin: 6px 0; }

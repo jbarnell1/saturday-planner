@@ -122,6 +122,43 @@ stay free by default. A fresh gift balance of at least $5 allows a treat suggest
 at the lesser of $10 and the remaining amount. Missing or invalid data cannot enable it.
 The app never buys anything or writes back to the budgeting service.
 
+## Daily context
+
+Today can read a local JSON file written by a separate calendar and meal connector.
+Set `SAT_CONTEXT_FILE` to its path and `SAT_CONTEXT_OWNER` to one planner account number
+from Daily reflections. Leave either value empty to disable it. Check the mapping after
+changing accounts or restoring a database. Demo and no-sign-in installations ignore the file.
+
+```json
+{
+  "as_of": "2027-05-12T07:10:00-05:00",
+  "zone": "America/Chicago",
+  "days": {
+    "2027-05-12": {
+      "events": [{"title": "Library story hour", "all_day": false, "start": "16:15", "end": "17:00"}],
+      "meals": [{"slot": "Dinner", "title": "Lemon pasta"}],
+      "tip": "Set out the ingredients before leaving for the library."
+    }
+  },
+  "groceries": 2,
+  "items": ["Lemons", "Pasta"],
+  "missing": []
+}
+```
+
+Use local dates and times in the app's time zone. Give all-day events `"all_day": true`.
+Each day needs meals and events arrays, even if empty. The tip and shopping item labels
+are optional. Mark failed sources in `missing` using `events`, `meals` or `groceries`.
+Today renders up to seven consecutive days from today. Data six hours old or older,
+future snapshots, mismatched zones, invalid JSON and files above 128 KiB are unavailable.
+
+Use a restricted file and atomically replace it in a directory mounted read-only into the
+app. The connector owns account access. Omit descriptions, attendees, addresses, private
+links and credentials. Only the selected planner sees the card. The content stays out of
+the database, model prompts, notifications, household page and calendar feed. Server
+operators and anyone who can access the file can read it. Removing an integration also
+requires disabling its external writer and clearing the snapshot.
+
 ## Privacy and rollout
 
 Personal pages are planner-only and owner-scoped. They stay out of the offline cache,

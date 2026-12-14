@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS daily_items (
 );
 CREATE INDEX IF NOT EXISTS daily_owner ON daily_items(owner, starts);
 
+CREATE TABLE IF NOT EXISTS routines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, detail TEXT NOT NULL, starts TEXT NOT NULL, at TEXT NOT NULL, cycle TEXT NOT NULL,
+  mine INTEGER NOT NULL, minutes INTEGER NOT NULL, alert INTEGER NOT NULL DEFAULT 0, done_on TEXT,
+  UNIQUE(owner, title)
+);
+
 CREATE TABLE IF NOT EXISTS towns (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, region TEXT NOT NULL,
   drive INTEGER, lat REAL, lon REAL
@@ -355,6 +362,41 @@ class DB:
             return self.run("UPDATE daily_items SET done_on = ? WHERE owner = ? AND id = ? AND starts <= ? "
                             "AND (daily OR done_on IS NULL)", [day.isoformat(), *key, day.isoformat()])
         return 0
+
+    def routines(self, owner: int) -> list[dict]:
+        return self.all("SELECT * FROM routines WHERE owner = ? ORDER BY at, id", [owner])
+
+    def import_routines(self, owner: int, rows: list[dict]) -> int:
+        with self.conn() as c:
+            return c.executemany(
+                "INSERT INTO routines(owner,title,detail,starts,at,cycle,mine,minutes) "
+                "VALUES (:owner,:title,:detail,:starts,:at,:cycle,:mine,:minutes) "
+                "ON CONFLICT(owner,title) DO NOTHING", [dict(r, owner=owner) for r in rows]
+            ).rowcount
+
+    def edit_routine(self, owner: int, item: int, row: dict, alert: bool) -> bool:
+        try:
+            if not item:
+                return bool(self.insert("routines", owner=owner, alert=alert, **row))
+            return bool(self.run(
+                "UPDATE routines SET title=?,detail=?,starts=?,at=?,cycle=?,mine=?,minutes=?,alert=? "
+                "WHERE owner=? AND id=?",
+                [row[k] for k in ("title", "detail", "starts", "at", "cycle", "mine", "minutes")]
+                + [alert, owner, item]))
+        except sqlite3.IntegrityError:
+            return False
+
+    def remove_routine(self, owner: int, item: int) -> None:
+        self.run("DELETE FROM routines WHERE owner=? AND id=?", [owner, item])
+
+    def mark_routine(self, owner: int, item: int, day: date, done: bool) -> None:
+        self.run("UPDATE routines SET done_on=? WHERE owner=? AND id=? AND mine=1",
+                 [day if done else None, owner, item])
+
+    def routine_alerts(self, day: date, earliest: str, latest: str) -> list[dict]:
+        return self.all("SELECT DISTINCT starts, cycle, at FROM routines JOIN users ON owner=users.id "
+                        "WHERE users.role='planner' AND mine=1 AND alert=1 AND done_on IS NOT ? AND at BETWEEN ? AND ?",
+                        [day, earliest, latest])
 
     # --- towns --------------------------------------------------------------------------------
 

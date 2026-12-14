@@ -27,6 +27,35 @@
 .today .brand { font-size: 1.22rem; }
 .today .top { padding-bottom: 6px; }
 .today .wrap { overflow-wrap: anywhere; }
+.focus-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--cream);
+  border-radius: 16px; margin-bottom: 16px; text-decoration: none; color: var(--ink);
+}
+.today .focus-row .eyebrow { flex: none; color: var(--honey); margin: 0; }
+.focus-row strong { flex: 1; }
+.task[id], #editor, #weekends { scroll-margin-top: 18px; }
+.task .mini { min-width: 44px; justify-content: center; }
+.routines .week { background: linear-gradient(var(--meadow), var(--card) 180px); }
+.day-line, .reserve {
+  display: flex; align-items: center; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line);
+}
+.day-line time { width: 44px; text-align: center; color: var(--soft); font-size: .84rem; }
+.day-line time b { display: block; color: var(--forest); font: 600 1.5rem var(--serif); }
+.day-line > div, .reserve > div { flex: 1; }
+.day-line a { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; text-decoration: none; }
+.day-line a span { font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--soft); }
+.reserve small, .routine-link small { display: block; }
+.effort { padding: 16px; margin-top: 8px; background: var(--meadow); border-radius: 12px; }
+.effort progress { display: block; width: 100%; accent-color: var(--green); margin: 6px 0; }
+.routine-link { display: block; padding: 12px 0; text-decoration: none; border-top: 1px solid var(--line); }
+.routines .grid-2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.routines input, .routines label, .routines select, .routines .stack { min-width: 0; }
+@media (min-width: 680px) and (max-width: 860px) {
+  .routines .day-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 380px), (min-width: 680px) and (max-width: 920px) {
+  .routines .grid-2 { grid-template-columns: 1fr; }
+}
 .welcome { margin: 6px 0 20px; }
 .today h1 { font-size: clamp(1.95rem, 5vw, 3rem); font-weight: 500; letter-spacing: -.035em; }
 .today .eyebrow {

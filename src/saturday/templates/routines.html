@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}My routines · Saturday Planner{% endblock %}
+{% block body_class %}today routines{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="welcome">
+  <a class="mini" href="{{ base }}/today">← Today</a>
+  <h1>My routines</h1>
+  <p>Plan the work and the time you want to keep free.</p>
+</div>
+<div class="day-grid">
+  <div>
+    <section class="card week">
+      <p class="eyebrow">Next seven days · {{ tz }}</p>
+      <h2>What I’m taking on</h2>
+      {% for entry in agenda.days %}
+      <div class="day-line">
+        <time datetime="{{ entry.day.isoformat() }}">{{ entry.day.strftime("%a") }}<b>{{ entry.day.day }}</b></time>
+        <div>
+          {% for r in entry.rows %}
+          <a href="{{ base }}/today/routines?edit={{ r.id }}#editor">
+            <span>{{ r.at }}</span><strong>{{ r.title }}{% if r.done_on == entry.day.isoformat() %} ✓{% endif %}</strong>
+          </a>
+          {% else %}<small>Open</small>{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+      {% if agenda.total %}
+      <div class="effort">
+        <strong>My share · {{ agenda.mine }} of {{ agenda.total }} min</strong>
+        <progress value="{{ agenda.mine }}" max="{{ agenda.total }}">{{ agenda.mine }}/{{ agenda.total }}</progress>
+        <small>Only routines with estimates count. Include the time to notice, plan and finish. Actual effort may vary.</small>
+      </div>
+      {% endif %}
+    </section>
+    <section class="card" id="weekends">
+      <p class="eyebrow">Next five Saturdays</p>
+      <h2>Keep a day open</h2>
+      <p class="fine">Reserve a whole Saturday to block outing proposals. The date becomes a shared blackout and can affect monthly outing limits. Your routine details stay here.</p>
+      {% for w in weekends %}
+      <div class="reserve">
+        <div><strong>{{ w.day|day("short") }}</strong>{% for r in w.rows %}<small>{{ r.at }} · {{ r.title }}</small>{% endfor %}</div>
+        {% if w.reserved %}<a class="mini" href="{{ base }}/settings#blackouts">Reserved</a>
+        {% elif w.planned %}<a class="mini" href="{{ base }}/plan?date={{ w.day }}">Review plan</a>
+        {% else %}
+        <form method="post" action="{{ base }}/today/routines/hold">
+          <input type="hidden" name="day" value="{{ w.day }}">
+          <button class="btn small ghost" aria-label="Reserve {{ w.day|day }}">Reserve</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+  </div>
+  <div>
+    <section class="card" id="editor">
+      <h2>{{ 'Edit routine' if selected else 'Add a routine' }}</h2>
+      <form method="post" action="{{ base }}/today/routines/save" class="stack">
+        {% if selected %}<input type="hidden" name="item" value="{{ selected.id }}">{% endif %}
+        <label>Title<input name="title" maxlength="90" required value="{{ selected.title if selected else '' }}" placeholder="Water the herbs"></label>
+        <label>What does finished look like?<textarea rows="2" name="detail" maxlength="360">{{ selected.detail if selected else '' }}</textarea></label>
+        <div class="grid-2">
+          <label>First date<input type="date" name="starts" required value="{{ selected.starts if selected else today.isoformat() }}"></label>
+          <label>Local time<input type="time" name="at" required value="{{ selected.at if selected else '08:00' }}"></label>
+        </div>
+        <label>Repeat<select name="cycle">
+          {% for key, label in cycles.items() %}<option value="{{ key }}" {% if key == (selected.cycle if selected else 'weekly') %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select><small>Monthly follows the first, second, third or fourth weekday of the chosen date. A fifth means the last.</small></label>
+        <label>Estimated minutes per occurrence<input name="minutes" type="number" min="0" max="1440" value="{{ selected.minutes if selected else 0 }}" required><small>Use zero to leave this out of the workload estimate.</small></label>
+        <label class="tick"><input type="checkbox" name="mine" value="true" {% if not selected or selected.mine %}checked{% endif %}>I own this. Show it on Today.</label>
+        <label class="tick"><input type="checkbox" name="alert" value="true" {% if selected and selected.alert %}checked{% endif %}>Send a generic reminder at this time</label>
+        <p class="fine">Anyone on the daily ntfy topic and all planners can see the alert time. The message just asks you to open Today. Available for your own routines from 6 AM to 9:59 PM.{% if not push %} Delivery is off until the daily topic and scheduler are configured.{% endif %}</p>
+        <button class="btn">{{ 'Save changes' if selected else 'Add routine' }}</button>
+      </form>
+      {% if selected %}
+      <form class="title-row" method="post" action="{{ base }}/today/routines/{{ selected.id }}/remove">
+        <a class="mini" href="{{ base }}/today/routines">Cancel</a>
+        <button class="mini danger">Remove routine</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="card">
+      <h2>All routines</h2>
+      {% for r in rows %}
+      <a class="routine-link" href="{{ base }}/today/routines?edit={{ r.id }}#editor">
+        <strong>{{ r.title }}</strong>
+        <small>{{ r.label }} · {{ r.at }}{% if not r.mine %} · Unclaimed{% endif %}{% if r.alert %} · Alert on{% endif %}</small>
+      </a>
+      {% else %}<p class="fine">Add a routine or import a list to get started.</p>{% endfor %}
+    </section>
+    <details class="card group">
+      <summary><h2>Import routines</h2></summary>
+      {% if auth_mode == 'none' or demo %}
+      <p>Private imports require sign-in. Use an invented routine in the demo.</p>
+      {% else %}
+      <p class="fine">Select a JSON list for this account. Existing titles are skipped. Imports can’t enable alerts or reserve dates. Store only details you want saved on this server.</p>
+      <form class="stack" method="post" action="{{ base }}/today/routines/import" enctype="multipart/form-data">
+        <label>JSON file, up to 64 KB<input type="file" name="file" accept=".json" required></label>
+        <button class="btn">Import into my list</button>
+      </form>
+      {% endif %}
+    </details>
+  </div>
+</div>
+{% endblock %}

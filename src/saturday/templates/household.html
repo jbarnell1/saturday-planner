@@ -44,6 +44,11 @@
   <a class="btn" href="{{ base }}/wrapup/{{ plan.id }}">Wrap up: spend and ratings</a>
   {% endif %}
 </article>
+{% elif held %}
+<article class="card quiet">
+  <h2>Saturday reserved</h2>
+  <p>No outing is planned for this date.</p>
+</article>
 {% elif view.skipped %}
 <article class="card quiet">
   <h2>No outing this Saturday</h2>

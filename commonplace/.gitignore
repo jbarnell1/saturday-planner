@@ -1,5 +1,6 @@
 private/
 run/
+brief/
 *.zip
 *.dump
 *.local.*

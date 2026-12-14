@@ -2,3 +2,6 @@
 !__init__.py
 !api.py
 !knowledge.py
+!portal.py
+!static/
+!templates/

@@ -1,0 +1,115 @@
+"""Separate entry points for the personal web application and read-only Today feed."""
+
+import os
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
+
+from . import api
+
+ROOT = Path(__file__).parent
+portal = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+reader = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+reader.get("/v1/brief")(api.summary)
+templates = Jinja2Templates(directory=str(ROOT / "templates"))
+portal.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
+
+
+@portal.middleware("http")
+async def boundary(request: Request, call_next):
+    expected = os.environ.get("CP_LOGIN", "").casefold()
+    origin = os.environ.get("CP_ORIGIN", "")
+    if (
+        not expected
+        or [v.casefold() for v in request.headers.getlist("tailscale-user-login")] != [expected]
+        or not origin.startswith("https://")
+        or "https://" + request.headers.get("host", "") != origin
+        or (request.method != "GET" and request.headers.get("origin") != origin)
+    ):
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse("Private library", status_code=403, headers={"Cache-Control": "no-store"})
+    response = await call_next(request)
+    response.headers.update(
+        {
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; "
+            "base-uri 'none'; form-action 'self'",
+        }
+    )
+    return response
+
+
+@portal.get("/")
+def home(request: Request):
+    data = api.home()
+    for field in ("today", "week"):
+        data[field] = data[field].isoformat()
+    notes = {n["id"]: n for n in data["notes"]}
+    for n in notes.values():
+        n["related"] = []
+        n["day"] = n["day"].isoformat()
+        if n["due"]:
+            n["due"] = n["due"].isoformat()
+    for r in data["rows"]:
+        r["day"] = r["day"].isoformat()
+    for edge in data["links"]:
+        a, b = edge["a"], edge["b"]
+        notes[a]["related"].append(b)
+        notes[b]["related"].append(a)
+    return templates.TemplateResponse(request, "index.html", dict(library=data, by_id=notes))
+
+
+@portal.post("/")
+def change(
+    action: str = Form(...),
+    source: str = Form(""),
+    version: int = Form(0),
+    id: str = Form(""),
+    other: str = Form(""),
+    title: str = Form(""),
+    body: str = Form(""),
+    topic: str = Form(""),
+    due: str = Form(""),
+):
+    try:
+        item = api.Change(
+            action=action,
+            source=source,
+            version=version,
+            id=id or None,
+            other=other or None,
+            title=title,
+            body=body,
+            topic=topic,
+            due=due or None,
+        )
+    except ValidationError as exc:
+        raise HTTPException(422, "Invalid fields") from exc
+    api.change(item)
+    anchor = "sources" if action in ("enable", "revoke") else "notes"
+    return RedirectResponse("/#" + anchor, status_code=303)
+
+
+@portal.get("/export")
+def export():
+    response = api.export()
+    response.headers["Content-Disposition"] = 'attachment; filename="Commonplace.zip"'
+    return response
+
+
+if __name__ == "__main__":
+    if os.environ.get("CP_ROLE") == "brief":
+        path = Path("/run/brief/api.sock")
+        path.unlink(missing_ok=True)
+        uvicorn.run(reader, uds=str(path), access_log=False)
+    else:
+        uvicorn.run(portal, host="0.0.0.0", port=8080, access_log=False, proxy_headers=False)

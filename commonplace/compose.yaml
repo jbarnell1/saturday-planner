@@ -35,7 +35,41 @@ services:
       interval: 30s
       timeout: 4s
       retries: 3
+  portal:
+    build: .
+    command: ["python","-m","commonplace.portal"]
+    restart: unless-stopped
+    depends_on:
+      library:
+        condition: service_healthy
+    ports: ["127.0.0.1:18881:8080"]
+    env_file: ./private/portal.env
+    networks: [private, web]
+    environment:
+      CP_ZONE: ${CP_ZONE:-America/Chicago}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [db]
+  brief:
+    build: .
+    command: ["python","-m","commonplace.portal"]
+    restart: unless-stopped
+    depends_on:
+      library:
+        condition: service_healthy
+    networks: [private]
+    environment:
+      CP_ROLE: brief
+      CP_ZONE: ${CP_ZONE:-America/Chicago}
+    volumes:
+      - ./brief:/run/brief
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [db]
 networks:
+  web:
   private:
     internal: true
 secrets:

@@ -68,6 +68,7 @@ class Settings:
     context_file: str = ""
     context_owner: str = ""
     commonplace_socket: str = ""
+    commonplace_url: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     valhalla_url: str = "https://valhalla1.openstreetmap.de"
@@ -136,6 +137,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         context_file=get("CONTEXT_FILE"),
         context_owner=get("CONTEXT_OWNER"),
         commonplace_socket=get("COMMONPLACE_SOCKET"),
+        commonplace_url=get("COMMONPLACE_URL"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
         valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),

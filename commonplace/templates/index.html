@@ -1,6 +1,15 @@
-{% extends 'base.html' %}
-{% block title %}Commonplace · Saturday{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ base }}/static/commonplace.css?v={{ version }}">{% endblock %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#233e3b">
+  <title>Commonplace</title>
+  <link rel="icon" href="/static/book.svg">
+  <link rel="manifest" href="/static/app.webmanifest">
+  <link rel="stylesheet" href="/static/commonplace.css">
+</head>
+<body>
 {% macro editor(n) %}
 <form method="post" class="cp-form">
   {% if n %}<input type="hidden" name="id" value="{{ n.id }}"><input type="hidden" name="version" value="{{ n.version }}">{% endif %}
@@ -13,10 +22,9 @@
   <button name="action" value="save">Save privately</button>
 </form>
 {% endmacro %}
-{% block content %}
-<div class="cp">
+<main class="cp">
   <header class="cp-head">
-    <a href="{{ base }}/today">← Today</a>
+    <div class="mast"><img src="/static/book.svg" alt="" width="42" height="42">Private library <time>{{ library.today }}</time></div>
     <h1>Commonplace</h1>
     <p>A private place for people, promises and small things worth remembering.</p>
     <div class="cp-links"><a href="#notes">Notes · {{ library.notes|length }}</a><a href="#week">This week</a><a href="#sources">Sources</a></div>
@@ -87,10 +95,11 @@
       <section class="card">
         <h3>Take your notes with you</h3>
         <p>Unzip and open the folder in Obsidian. The copy includes all your saved notes and links, stays separate and won’t reflect later deletions.</p>
-        <a href="{{ base }}/commonplace/export" download>Download private vault ↓</a>
+        <a href="/export" download>Download private vault ↓</a>
       </section>
     </aside>
   </div>
-</div>
-<script src="{{ base }}/static/commonplace.js" defer></script>
-{% endblock %}
+</main>
+<script src="/static/commonplace.js" defer></script>
+</body>
+</html>

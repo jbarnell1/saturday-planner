@@ -277,7 +277,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         return response
 
     family_web.register(app, need, page, back)
-    commonplace.register(app, settings, need, page, back)
+    commonplace.register(app, settings, need)
 
     # --- Today --------------------------------------------------------------------------------
 

@@ -7,10 +7,8 @@ from pathlib import Path
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import psycopg
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 
 from .knowledge import SOURCES, TOPICS, brief, vault
@@ -34,6 +32,9 @@ CREATE TABLE IF NOT EXISTS pause (day date primary key);
 
 
 def db():
+    import psycopg
+    from psycopg.rows import dict_row
+
     return psycopg.connect(
         host="database",
         user="postgres",

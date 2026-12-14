@@ -1,5 +1,8 @@
 # Status and roadmap
 
+See [Saturday, every day](EVERYDAY.md) for the proposed daily experience, staged rollout,
+and boundaries for reminders, budget data and Claude.
+
 ## Works today (0.1.0)
 
 Everything in the build spec's ten steps: the rules engine, plan states, the pages, Claude's

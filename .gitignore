@@ -5,6 +5,7 @@
 
 # The household's own seed (real towns, names, memberships). Never committed: see docs/SEED.md.
 household/
+.codex-attachments/
 *.local.yaml
 deploy/stack/deploy.local.sh
 

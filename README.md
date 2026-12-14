@@ -115,6 +115,49 @@ Find Learned under Ideas.
 
 [Phone preview](docs/screenshots/phone-today.png) · [Desktop preview](docs/screenshots/desktop-today.png)
 
+### My routines
+
+Open **Today → My routines** for a [rolling week](docs/screenshots/phone-routines.png).
+Each planner can create, edit, complete, undo or remove their own routines. A check mark
+lasts for that date. The next occurrence follows the original schedule even if you miss
+one. Add estimates for work you own and work still unclaimed to see your planned share
+of the next seven days. Zero minutes excludes a routine from that comparison. Each account
+has its own inventory and the app never assigns work to another person.
+
+**Reserve** explicitly adds a shared, whole-day outing blackout with the reason "Reserved".
+Existing plans and options must be reviewed first. Remove the blackout under Settings.
+This affects the normal monthly rules and outing nudges. Creating a monthly routine alone
+does not reserve a date. The calendar feed still contains only discussed and completed plans.
+
+Optional routine alerts use the daily ntfy topic. Enable each individually in the editor.
+The generic message and its time are visible to all subscribers and planners. The title and
+details of the routine stay in the planner account. Alerts at one time are combined across
+accounts, use local server time from 06:00 through 21:59 and expire after ten minutes.
+Routine data lives in SQLite, including in any database backups, and is accessible to the
+server operator. Never put personal information in the no-sign-in demo.
+
+**Import routines** requires a signed-in planner. Upload a JSON list up to 64 KiB and
+100 entries, for example
+
+```json
+[
+  {
+    "title": "Water the herbs",
+    "detail": "Check the basil and mint.",
+    "starts": "2027-05-12",
+    "at": "08:30",
+    "cycle": "weekly",
+    "mine": true,
+    "minutes": 10
+  }
+]
+```
+
+Use `daily`, `weekly`, `fortnightly`, `monthly` or `yearly`. Monthly repeats on the same
+numbered weekday, with a fifth occurrence meaning the last one. February 29 anniversaries
+fall on February 28 in shorter years. Existing titles are skipped. Imports never turn
+on alerts or reserve dates. Keep personal import files outside the public source tree.
+
 ## Quick start
 
 Try it with the invented demo household. No API key, no setup:

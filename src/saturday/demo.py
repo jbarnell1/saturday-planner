@@ -154,4 +154,14 @@ def build(db: DB, settings: Settings) -> DemoClock:
     db.add_daily_item(owner, "Ask how the presentation went", "Reminder", today)
     db.add_daily_item(owner, "Read together before bed", "Family", today, daily=True)
     db.add_daily_item(owner, "Return the library books", "Reminder", today + timedelta(days=2))
+    db.import_routines(owner, [
+        dict(title="Water the herbs", detail="Check the basil and mint on the windowsill.", starts=today.isoformat(),
+             cycle="weekly", at="08:30", mine=True, minutes=10),
+        dict(title="Set out the recycling", detail="Include the boxes in the garage.", starts="2027-05-13",
+             cycle="fortnightly", at="18:00", mine=True, minutes=15),
+        dict(title="Change the sheets", detail="", starts="2027-05-14", cycle="weekly", at="17:00",
+             mine=False, minutes=20),
+        dict(title="Community garden", detail="Bring gloves.", starts="2027-05-22", cycle="monthly", at="09:00",
+             mine=True, minutes=0),
+    ])
     return clock

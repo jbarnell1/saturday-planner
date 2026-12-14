@@ -10,17 +10,17 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, daily, engine, ics, learning
+from . import __version__, auth, daily, engine, ics, learning, routines
 from . import rules as rules_mod
 from . import setup as setup_mod
 from .claude import Claude
@@ -280,12 +280,19 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         title, detail = daily.suggestion(day, slot, idea, gesture, audience)
         items = db.daily_items(user["id"], day)
         current = [item for item in items if item["starts"] <= day.isoformat()]
+        recurring = db.routines(user["id"])
+        due = [r for r in recurring if r["mine"] and routines.occurs(r, day)]
+        pending = [r for r in due if r["done_on"] != day.isoformat()]
+        ready = [r for r in pending if r["at"] <= now.strftime("%H:%M")]
         saturday = planner.this_saturday()
         response = page(
             request, "today.html", user, slot=slot, title=title, detail=detail,
             next_idea=(idea + 1) % len(daily.IDEAS[gesture][audience]), verse=daily.reading(day, slot),
             gestures=daily.IDEAS.keys(), gesture=gesture, audience=audience,
             items=current, upcoming=[item for item in items if item["starts"] > day.isoformat()],
+            due=due, focus=ready[-1] if ready else next(iter(pending), None), ready=bool(ready),
+            held=any(b["date"] == saturday.isoformat() and b["effect"] == "no_outing"
+                     for b in db.blackouts(saturday.isoformat())),
             slots=daily.SLOTS, schedule=daily.schedule(db), tz=settings.tz_name,
             push=bool(settings.daily_ntfy_url), scheduler=settings.scheduler,
             saturday=saturday, plan=planner.current(saturday), options=len(planner.options(saturday)),
@@ -339,6 +346,89 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             return back(request, "/today", error="Check the time range for each daily prompt.")
         return back(request, "/today", message="Daily prompt settings saved.")
 
+    # --- Calendar routines --------------------------------------------------------------------
+
+    @app.get("/today/routines", response_class=HTMLResponse)
+    def routine_view(request: Request, edit: int = 0):
+        user = need(request, planner_only=True)
+        rows = db.routines(user["id"])
+        for row in rows:
+            row["label"] = routines.label(row)
+        selected = next((r for r in rows if r["id"] == edit), None)
+        if edit and not selected:
+            raise HTTPException(404, "Routine not found.")
+        today = planner.today()
+        reserved = {b["date"] for b in db.blackouts(today.isoformat()) if b["effect"] == "no_outing"}
+        weekends = []
+        for i in range(5):
+            day = planner.this_saturday() + timedelta(weeks=i)
+            weekends.append(dict(day=day, reserved=day.isoformat() in reserved,
+                                 planned=planner.current(day) or planner.options(day),
+                                 rows=[r for r in rows if r["mine"] and routines.occurs(r, day)
+                                       and r["cycle"] == "monthly"]))
+        response = page(request, "routines.html", user, rows=rows, selected=selected, cycles=routines.CYCLES,
+                        weekends=weekends, agenda=routines.agenda(rows, today),
+                        push=bool(settings.daily_ntfy_url and settings.scheduler), tz=settings.tz_name)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    @app.post("/today/routines/import")
+    async def import_routines(request: Request, file: UploadFile):
+        user = need(request, planner_only=True)
+        if settings.auth == "none" or settings.demo:
+            raise HTTPException(403, "Private imports require sign-in.")
+        try:
+            rows = routines.parse_file(await file.read(65537))
+        except ValueError as exc:
+            return back(request, "/today/routines", error=str(exc))
+        count = db.import_routines(user["id"], rows)
+        return back(request, "/today/routines", message=f"Added {count}. Skipped {len(rows) - count} duplicate titles.")
+
+    @app.post("/today/routines/save")
+    def save_routine(request: Request, item: int = Form(0), title: str = Form(""), detail: str = Form(""),
+                     starts: str = Form(""), at: str = Form(""), cycle: str = Form(""), minutes: int = Form(0),
+                     mine: bool = Form(False), alert: bool = Form(False)):
+        user = need(request, planner_only=True)
+        try:
+            row = routines.validate(dict(title=title, detail=detail, starts=starts, at=at, cycle=cycle,
+                                         mine=mine, minutes=minutes))
+            if alert and mine and not "06:00" <= at < "22:00":
+                raise ValueError("Alerts are available from 6 AM to 9:59 PM.")
+        except ValueError as exc:
+            return back(request, "/today/routines", error=str(exc))
+        if not db.edit_routine(user["id"], item, row, alert and mine):
+            return back(request, "/today/routines", error="Check the routine and use a unique title.")
+        return back(request, "/today/routines", message="Routine saved.")
+
+    @app.post("/today/routines/{item}/remove")
+    def remove_routine(request: Request, item: int):
+        user = need(request, planner_only=True)
+        db.remove_routine(user["id"], item)
+        return back(request, "/today/routines", message="Routine removed.")
+
+    @app.post("/today/routines/{item}/mark")
+    def mark_routine(request: Request, item: int, day: str = Form(...), done: bool = Form(...)):
+        user = need(request, planner_only=True)
+        today = planner.today()
+        row = next((r for r in db.routines(user["id"]) if r["id"] == item and r["mine"]), None)
+        if day != today.isoformat() or not row or not routines.occurs(row, today):
+            return back(request, "/today", error="Check the refreshed list.")
+        db.mark_routine(user["id"], item, today, done)
+        return back(request, "/today#list")
+
+    @app.post("/today/routines/hold")
+    def hold_saturday(request: Request, day: str = Form(...)):
+        need(request, planner_only=True)
+        target = parse_day(day)
+        if target.weekday() != 5 or not planner.today() <= target <= planner.this_saturday() + timedelta(weeks=4):
+            return back(request, "/today/routines", error="Choose an upcoming Saturday.")
+        if planner.current(target) or planner.options(target):
+            return back(request, "/today/routines", error="Review the existing plan or options first.")
+        holds = db.blackouts(target.isoformat())
+        if not any(b["date"] == target.isoformat() and b["effect"] == "no_outing" for b in holds):
+            db.insert("blackouts", date=target.isoformat(), reason="Reserved", effect="no_outing")
+        return back(request, "/today/routines#weekends", message="Saturday reserved. Release it in Settings.")
+
     # --- household ----------------------------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -352,6 +442,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         current = planner.current(saturday)
         return page(
             request, "household.html", user, view=view, c=view["counters"],
+            held=any(b["date"] == saturday.isoformat() and b["effect"] == "no_outing"
+                     for b in db.blackouts(saturday.isoformat())),
             deadline=planner.deadline(saturday, "discuss_by"),
             to_wrap=planner.needs_wrap_up() if user["role"] == "planner" else [],
             decided_waiting=bool(current and current["status"] == "decided"),

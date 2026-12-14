@@ -38,7 +38,7 @@ class Notifier:
         if row is None:
             return False
         topic, token = self.settings.ntfy_url, self.settings.ntfy_token
-        if kind == "daily":
+        if kind in ("daily", "routine"):
             topic, token = self.settings.daily_ntfy_url, self.settings.daily_ntfy_token
         if topic:
             headers = {"Title": title.encode("ascii", "replace").decode(), "Tags": tags}

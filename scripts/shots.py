@@ -37,6 +37,8 @@ with sync_playwright() as pw:
 
     phone.goto(f"{base}/today", wait_until="networkidle")
     shot(phone, "phone-today.png")
+    phone.goto(f"{base}/today/routines", wait_until="networkidle")
+    shot(phone, "phone-routines.png")
     desktop.goto(f"{base}/today", wait_until="networkidle")
     shot(desktop, "desktop-today.png")
 

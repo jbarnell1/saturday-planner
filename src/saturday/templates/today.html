@@ -38,7 +38,10 @@
 {% endmacro %}
 {% block content %}
 <div class="welcome">
-  <p class="eyebrow">{{ today|day }}</p>
+  <div class="title-row">
+    <p class="eyebrow">{{ today|day }}</p>
+    <a class="mini" href="{{ base }}/today/routines">My routines →</a>
+  </div>
   <h1>Good {{ slot.name|lower }}, {{ user.name }}.</h1>
 </div>
 
@@ -48,6 +51,12 @@
 <a class="row-link" href="{{ base }}/wrapup/{{ waiting.id }}">Wrap up {{ waiting.date|day("short") }} <b>→</b></a>
 {% endfor %}
 
+{% if focus %}
+<a class="focus-row" href="#routine-{{ focus.id }}">
+  <span class="eyebrow">{{ 'Due' if ready else 'Next' }} · {{ focus.at }}</span>
+  <strong>{{ focus.title }}</strong><span aria-hidden="true">↓</span>
+</a>
+{% endif %}
 <section class="invitation" id="idea">
   <div>
     <nav class="audience" aria-label="Who is this for?">
@@ -90,11 +99,22 @@
     <section class="card commitments" id="list">
       <div class="title-row">
         <h2>My day</h2>
-        <small>{{ items|length }} {{ 'item' if items|length == 1 else 'items' }}</small>
+        <small>{{ (items|length) + (due|length) }} {{ 'item' if (items|length) + (due|length) == 1 else 'items' }}</small>
       </div>
+      {% for r in due %}
+      {% set done = r.done_on == today.isoformat() %}
+      <form class="task{% if done %} finished{% endif %}" id="routine-{{ r.id }}" method="post" action="{{ base }}/today/routines/{{ r.id }}/mark">
+        <input type="hidden" name="day" value="{{ today.isoformat() }}">
+        <button class="complete" name="done" value="{{ 'false' if done else 'true' }}" aria-label="{{ 'Undo' if done else 'Complete' }} {{ r.title }}"><span>{% if done %}✓{% endif %}</span></button>
+        <div><span>{{ r.title }}</span><small>{{ r.at }}{% if r.detail %} · {{ r.detail }}{% endif %}</small></div>
+        <a class="mini" href="{{ base }}/today/routines?edit={{ r.id }}#editor" aria-label="Edit {{ r.title }}">Edit</a>
+      </form>
+      {% endfor %}
       {% for item in items %}{{ row(item) }}
       {% else %}
+      {% if not due %}
       <p class="fine">Nothing due today. Add a chore or a promise you want to keep.</p>
+      {% endif %}
       {% endfor %}
       {% if upcoming %}
       <details class="sub-card">
@@ -142,12 +162,17 @@
     </section>
     <section class="card weekend">
       <p class="eyebrow">{{ saturday|day }}</p>
+      {% if held and not plan %}
+      <h2>Saturday reserved</h2>
+      <a href="{{ base }}/settings#blackouts">Review dates →</a>
+      {% else %}
       <h2>{% if plan and plan.status == 'skipped' %}A weekend at home{% elif plan %}{{ plan.stops|map(attribute="name")|join(" + ") }}{% elif options %}{{ options }} {{ 'option' if options == 1 else 'options' }} ready{% else %}Plan an outing{% endif %}</h2>
       <p>{{ saturday.strftime("%B") }} outings · {% if counters.budget_left < 0 %}{{ (-counters.budget_left)|money }} over budget{% elif counters.budget_left == 0 %}$0 left{% else %}{{ counters.budget_left|money }} left{% endif %}</p>
       {% if plan and plan.status in ['discussed', 'done'] %}
       <a href="{{ base }}/">See itinerary →</a>
       {% else %}
       <a href="{{ base }}/plan">{{ 'Talk it over' if plan and plan.status == 'decided' else 'Open planning' }} →</a>
+      {% endif %}
       {% endif %}
     </section>
   </aside>

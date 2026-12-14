@@ -18,7 +18,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
-from . import daily, engine
+from . import daily, engine, routines
 from .claude import Claude
 from .notify import Notifier
 from .places import PlacesError, is_activity
@@ -322,6 +322,11 @@ class Scheduler:
         now = now or planner.now()
         rules = planner.rules()
         out = []
+        if self.jobs.notifier.settings.daily_ntfy_url:
+            for at in routines.due_alerts(self.jobs.db, now):
+                key = f"{now.date()}T{at}"
+                if not self.jobs.db.job_ran("routine", key):
+                    out.append(("routine", key))
         daily_slot = daily.due(self.jobs.db, now)
         if daily_slot:
             name = f"daily_{daily_slot.name.lower()}"
@@ -344,7 +349,11 @@ class Scheduler:
                 # Record first, so a crash or a slow job cannot start the same slot twice.
                 self.jobs.db.record_job(job, slot, "running")
                 try:
-                    if job.startswith("daily_"):
+                    if job == "routine":
+                        self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
+                                                path="/today", dedupe=f"routine:{slot}", tags="clock3")
+                        detail = "Routine reminder"
+                    elif job.startswith("daily_"):
                         period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")
                         detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
                     else:

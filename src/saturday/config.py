@@ -67,6 +67,8 @@ class Settings:
     budget_file: str = ""
     context_file: str = ""
     context_owner: str = ""
+    care_enabled: bool = False
+    pickup_week: str = ""
     commonplace_socket: str = ""
     commonplace_url: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
@@ -136,6 +138,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
         budget_file=get("BUDGET_FILE"),
         context_file=get("CONTEXT_FILE"),
         context_owner=get("CONTEXT_OWNER"),
+        care_enabled=get("CARE_ENABLED") == "1",
+        pickup_week=get("PICKUP_WEEK"),
         commonplace_socket=get("COMMONPLACE_SOCKET"),
         commonplace_url=get("COMMONPLACE_URL"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),

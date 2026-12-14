@@ -21,7 +21,20 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, commonplace, daily, day_context, engine, family, family_web, ics, learning, routines
+from . import (
+    __version__,
+    auth,
+    care,
+    commonplace,
+    daily,
+    day_context,
+    engine,
+    family,
+    family_web,
+    ics,
+    learning,
+    routines,
+)
 from . import rules as rules_mod
 from . import setup as setup_mod
 from .claude import Claude
@@ -290,6 +303,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         day = now.date()
         slot = daily.current_slot(now)
         category, person, _ = daily.selection(day, slot)
+        guided = care.enabled(settings, user["id"]) and not (idea or gesture or audience)
         gesture = gesture or category
         audience = audience or person
         if gesture not in daily.IDEAS or audience not in daily.IDEAS[gesture]:
@@ -308,12 +322,17 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         blocks = family.conflicts(db, db.family_time(user["id"], day, day + timedelta(days=6)))
         verse = daily.reading(day, slot)
         featured = [n for n in entries if n["pinned"] and not n["remind"] and not n["checked"]]
+        household = day_context.read(settings, user["id"], now)
+        library = commonplace.summary(settings, user)
+        invitation = care.focus(now, due, blocks, follow, household, library, (title, detail),
+                                care.quiet(db, user["id"], now), settings.pickup_week) if guided else None
         return page(
             request, "today.html", user, slot=slot, title=title, detail=detail,
             next_idea=(idea + 1) % len(daily.IDEAS[gesture][audience]), verse=verse,
             practice=daily.PRACTICE[verse.reference], follow=follow,
-            household_day=day_context.read(settings, user["id"], now),
-            library=commonplace.summary(settings, user),
+            household_day=household, library=library, guided=guided, invitation=invitation,
+            slot_quiet=guided and care.quiet(db, user["id"], now),
+            personalized=care.enabled(settings, user["id"]),
             featured=featured[day.toordinal() % len(featured)] if featured else None,
             blocks=[b for b in blocks if not b["finished"]], kinds=family.KINDS,
             departure=family.departure(db, user["id"], plan),
@@ -331,6 +350,15 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             to_wrap=planner.needs_wrap_up(),
             setup_left=any(s["needed"] and not s["done"] for s in setup_mod.progress(db, settings, planner.rules())),
         )
+
+    @app.post("/today/quiet")
+    def quiet_invitation(request: Request, period: str = Form("")):
+        user = need(request, planner_only=True)
+        now = planner.now()
+        expected = f"{now.date()}:{daily.current_slot(now).name}"
+        if care.enabled(settings, user["id"]) and period in ("", expected):
+            db.set_meta(f"quiet_slot_{user['id']}", period)
+        return back(request, "/today")
 
     @app.post("/today/add")
     def add_item(request: Request, title: str = Form(""), kind: str = Form("Reminder"),

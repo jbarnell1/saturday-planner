@@ -1,6 +1,6 @@
     <details class="card group" id="prompts">
       <summary><h2>Daily reflections</h2><small>{{ 'Paused today' if paused else (schedule|length ~ ' of 3 on') }}</small></summary>
-      <p class="fine">Each time sends a WEB verse and a family idea, or just the reference, to the planner notification log{% if push %} and everyone on the daily ntfy topic{% endif %}. All planners share these settings. Times use {{ tz }}.</p>
+      <p class="fine">{% if personalized %}Only the WEB reference goes to the alert log{% if push %} and the daily topic{% endif %}. Open Today for the details. Afternoon prompts need a timely reason. Quiet moments and nearby routine alerts take priority.{% else %}Each time sends a WEB verse and a family idea, or just the reference, to the planner notification log{% if push %} and everyone on the daily ntfy topic{% endif %}.{% endif %} All planners share these settings. Times use {{ tz }}.</p>
       {% if not push %}<p class="fine">In-app only. Set SAT_DAILY_NTFY_URL to enable push.</p>{% endif %}
       {% if not scheduler %}<p class="fine">Scheduling is off on this server.</p>{% endif %}
       <form class="stack" method="post" action="{{ base }}/today/schedule">
@@ -10,7 +10,7 @@
           <input type="time" aria-label="{{ s.name }} time" name="{{ s.name }}" min="{{ '%02d'|format(s.start) }}:00" max="{{ '%02d'|format(s.end) }}:59" value="{{ schedule.get(s.name, s.default) }}" required>
         </div>
         {% endfor %}
-        <label class="tick"><input type="checkbox" name="reference_only" value="yes" {% if reference_only %}checked{% endif %}>Send just the scripture reference</label>
+        {% if personalized %}<input type="hidden" name="reference_only" value="yes">{% else %}<label class="tick"><input type="checkbox" name="reference_only" value="yes" {% if reference_only %}checked{% endif %}>Send just the scripture reference</label>{% endif %}
         <label class="tick"><input type="checkbox" name="pause" value="yes" {% if paused %}checked{% endif %}>Pause reflections and personal alerts for all planners today</label>
         <small>Outing notifications continue. Your account number for separate reminders is {{ user.id }}.</small>
         <button class="btn">Save times</button>

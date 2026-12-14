@@ -9,6 +9,7 @@
     <section class="card tinted">
       <p class="eyebrow">Listen first</p>
       <h2>What felt heavy this week?</h2>
+      <p>How can we center Christ in our marriage this week? Share a highlight, ask what could change, then ask what else is on her mind.</p>
       <p>Ask when it’s a good time to talk. Reflect what you heard before offering a solution. Name one thing you’ll take care of.</p>
       {% if last %}<details class="sub-card"><summary>Previous check-in · {{ last.saved|day('short') }}</summary><p class="preserve">{{ last.body }}</p></details>{% endif %}
       <form class="stack" method="post" action="{{ base }}/notebook/save">
@@ -40,7 +41,9 @@
     </section>
     <section class="card">
       <h2>Time worth protecting</h2>
-      <p>Check for time together, time alone and time with each child.</p>
+      {% for prompt in openings %}<p>{{ prompt }}</p>{% endfor %}
+      {% if not solo_planned %}<p>Find a Saturday this month to cover the morning through 11. Leave the plans up to her.</p>{% endif %}
+      {% if not openings and solo_planned %}<p>You’ve made space for each other. Check that the timing still works.</p>{% endif %}
       {% if needs %}<p class="notice warn">{{ needs|length }} awaiting childcare</p>{% endif %}
       {% for b in upcoming %}{{ f.block_card(b, base, today, kinds, true) }}{% endfor %}
       <a class="mini" href="{{ base }}/time#book">Plan time →</a>

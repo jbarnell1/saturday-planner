@@ -48,6 +48,16 @@ is unavailable the rules engine plans alone.
 
 ## Features
 
+- **Guided Today** is optional. Set `SAT_CARE_ENABLED=1` with a trusted `SAT_CONTEXT_OWNER`
+  on a single-planner, authenticated installation. Set `SAT_PICKUP_WEEK` to a pickup Friday
+  in YYYY-MM-DD format. A locally selected invitation uses timed routines, family plans,
+  notebook reminders, the private schedule and optional Commonplace brief. Routine matching
+  uses English titles such as “Pick up the kids” and “Friday laundry”. Renaming a routine
+  can remove its suggestion. The full list and idea browser remain available.
+  Quieting a slot never completes a task. Daily pushes contain only a WEB reference.
+  Afternoon alerts skip quiet calendars with no timely reason. Personal reminders stay
+  generic and never add to the unread count. Everyone on a configured topic can see the
+  notification timing. Leave the daily topic unset for in-app readings only.
 - **Today** gives each planner a personal list, daily chores, dated reminders and 40 ideas
   for showing care. Pick your partner or your kids, then choose a compliment, gift, time
   together, kindness or affection. Everything works without an AI key or a purchase.

@@ -6,6 +6,16 @@ from collections import defaultdict
 from datetime import timedelta
 
 TOPICS = ("People", "Ideas", "Promises", "Home", "Prayer", "Review")
+PROMISES = {
+    "time": "Make space for her plans. Take the kids and handle the cleanup yourself.",
+    "bedtime": "Take the lead on pajamas, teeth, stories and settling everyone down.",
+    "supper": "Check the meal plan, start supper and leave the kitchen ready for tomorrow.",
+    "laundry": "Take a load all the way through folding and putting away.",
+    "dishes": "Clear the table, finish the dishes and wipe down the counters.",
+    "date": "Check childcare and choose a place to go together. Confirm the plans yourself.",
+    "listen": "Ask how it went. Put your phone away and listen before offering advice.",
+    "thanks": "Name something specific you noticed and say why it meant something to you.",
+}
 SOURCES = {
     "saturday": (
         "Saturday",
@@ -32,8 +42,8 @@ SOURCES = {
     ),
     "listener": (
         "Listener",
-        "Recent marked clips with a possible promise by you",
-        {"check": "Possible promise to review"},
+        "Your marked commitments only. A category for today, without names or quotes.",
+        {"check": "Possible promise to review", **{k: "Marked commitment" for k in PROMISES}},
     ),
     "selfkept": ("SelfKept", "Lighter day flag based on your recent sleep scores", {"light": "Consider a lighter day"}),
     "buoy": ("Buoy", "Free ideas preference near the overall budget limit", {"free": "Prefer a free plan"}),
@@ -51,6 +61,9 @@ def brief(rows, today, quiet=False):
     for kind in ("Solo", "Creative"):
         if ("saturday", kind) in live:
             return tip("Take the kids and handle cleanup so the time you set aside stays free.", ("saturday", kind))
+    for code, message in PROMISES.items():
+        if ("listener", code) in live:
+            return {**tip(message, ("listener", code)), "action": code}
     for key in (("skylight", "busy"), ("selfkept", "light")):
         if key in live:
             return tip("Keep it simple. Clear one surface and put everything away before the evening rush.", key)

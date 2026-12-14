@@ -2,7 +2,8 @@
 {% import "_family.html" as f %}
 {% block title %}Today · Saturday Planner{% endblock %}
 {% block body_class %}today{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}-care2">
+{% if guided %}<script src="{{ base }}/static/care.js?v={{ version }}-care2" defer></script>{% endif %}{% endblock %}
 {% macro row(item, future=false) %}
 {% set done = item.done_on == today.isoformat() %}
 {% set url = base ~ "/today/items/" ~ item.id %}
@@ -52,8 +53,30 @@
 <a class="row-link" href="{{ base }}/wrapup/{{ waiting.id }}">Wrap up {{ waiting.date|day("short") }} <b>→</b></a>
 {% endfor %}
 
-<section class="invitation {{ slot.name|lower }}" id="idea">
+<section class="invitation {{ slot.name|lower }}" id="idea" {% if guided %}data-guided{% endif %}>
   <div>
+    {% if guided %}
+    {% if invitation %}
+    <span class="eyebrow care-source">{{ invitation.why }}</span>
+    <h2>{{ invitation.title }}</h2>
+    <p>{{ invitation.detail }}</p>
+    <form method="post" action="{{ base }}/today/quiet">
+      {% if invitation.link %}<a class="btn" href="{{ base }}{{ invitation.link }}">{{ invitation.label }} →</a>{% endif %}
+      <button class="btn ghost" name="period" value="{{ today }}:{{ slot.name }}">I’ve got this</button>
+      <a class="another" href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ audience }}#idea">More ideas ↗</a>
+    </form>
+    <small class="quiet-caption">One idea for now. It will clear on its own.</small>
+    {% else %}
+    <span class="eyebrow care-source">A little space</span>
+    <h2>Enjoy the moment.</h2>
+    <p>Your plans are here whenever you need them.</p>
+    <form method="post" action="{{ base }}/today/quiet">
+      <a class="btn ghost" href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ audience }}#idea">Browse ideas</a>
+      {% if slot_quiet and not paused %}<button class="mini" name="period" value="">Resume ideas</button>{% endif %}
+    </form>
+    {% endif %}
+    {% else %}
+    {% if personalized %}<a class="mini" href="{{ base }}/today">← Back to this moment</a>{% endif %}
     <nav class="audience" aria-label="Who is this for?">
       {% for key, label in [('partner', 'For my partner'), ('kids', 'For my kids')] %}
       <a href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ key }}#idea" {% if key == audience %}aria-current="true"{% endif %}>{{ label }}</a>
@@ -73,8 +96,10 @@
       {% endif %}
       <a class="another" href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ audience }}&amp;idea={{ next_idea }}#idea">Another idea ↻</a>
     </form>
+    {% endif %}
   </div>
 </section>
+{% if not guided %}
 {% set icons = {
   'Compliments': 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
   'Gifts': 'M2 8h20v5H2zM4 13v8h16v-8M12 8v13M12 8Q4 8 6 4T12 8Q20 8 18 4T12 8',
@@ -89,10 +114,11 @@
   </a>
   {% endfor %}
 </nav>
+{% endif %}
 
 <div class="day-grid">
   <div>
-    {% if focus %}
+    {% if focus and not guided %}
     <a class="focus-row" href="#routine-{{ focus.id }}">
       <span class="eyebrow">{{ 'Due' if ready else 'Next' }} · {{ focus.at or 'All day' }}</span>
       <strong>{{ focus.title }}</strong>{{ f.icon('arrow') }}
@@ -102,7 +128,7 @@
     {% if library is not none %}
     <section class="card">
       <div class="title-row"><span class="eyebrow">{{ f.icon('lock') }} Private</span><a class="mini" href="{{ base }}/commonplace">Commonplace →</a></div>
-      {% if library.tip %}<p>{{ library.tip.message }}</p><small>{{ library.tip.why }}</small>{% endif %}
+      {% if library.tip and not guided %}<p>{{ library.tip.message }}</p><small>{{ library.tip.why }}</small>{% endif %}
     </section>
     {% endif %}
     {% if follow %}
@@ -117,7 +143,7 @@
         <a class="mini" href="{{ base }}/today/routines">My routines →</a>
       </div>
       {% if due|length + items|length > 5 %}
-      <details class="sub-card" open><summary>Today’s list · {{ due|length + items|length }} items</summary>
+      <details class="sub-card" {% if not guided %}open{% endif %}><summary>Today’s list · {{ due|length + items|length }} items</summary>
       {% endif %}
       {% for r in due %}
       {% set done = r.done_on == today.isoformat() %}

@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -109,10 +110,28 @@ print(json.dumps(sorted(set((str(x.due_on),x.source) for x in reminders.upcoming
     return [(day, kind) for day, kind in json.loads(result) if str(d) <= day <= str(d + timedelta(days=14))], TTL
 
 
+def promise(action):
+    """Map an already extracted self commitment locally. Unrecognized language stays private."""
+    text = (action or "").casefold()[:360]
+    if re.search(r"\b(no|not|never|already|cancel\w*|finished|done|maybe|might|if|skip)\b|n't|n’t", text):
+        return None
+    rules = (
+        ("bedtime", r"\b(bedtime|put (?:the )?(?:kids|children) to bed)\b"),
+        ("dishes", r"\b(dishes|dishwasher|clean (?:the )?kitchen)\b"),
+        ("laundry", r"\b(laundry|fold (?:the )?clothes)\b"),
+        ("supper", r"\b(cook|make|prepare|start|handle) (?:the )?(?:supper|dinner)\b"),
+        ("time", r"\b(creative (?:time|night|evening)|time to herself|kids?[- ]free time)\b"),
+        ("date", r"\b(date night|plan a date|arrange childcare|find a sitter)\b"),
+        ("listen", r"\b(check in with|ask .{1,30} how|follow up with)\b"),
+        ("thanks", r"\b(thank|appreciation|compliment|encourage)\b"),
+    )
+    return next((code for code, pattern in rules if re.search(pattern, text)), None)
+
+
 def listener(d, owner):
     with readonly(BASE / "listener/data/listener.db") as c:
-        hit = c.execute(
-            """SELECT 1 FROM intents i JOIN transcripts t ON t.id=i.transcript_id
+        rows = c.execute(
+            """SELECT i.action,i.due_at,ch.seq FROM intents i JOIN transcripts t ON t.id=i.transcript_id
             JOIN chunks ch ON ch.id=t.chunk_id JOIN speakers s ON s.id=i.speaker_id
             WHERE ch.marked=1 AND ch.device=? AND ch.seq BETWEEN ? AND ?
             AND s.is_self=1 AND s.do_not_profile=0 AND s.status='enrolled'
@@ -122,14 +141,34 @@ def listener(d, owner):
             AND NOT EXISTS (SELECT 1 FROM segments g LEFT JOIN speakers p ON g.speaker_id=p.id
               WHERE g.transcript_id=t.id AND (p.id IS NULL OR p.do_not_profile=1 OR p.is_self<>1))
             AND EXISTS (SELECT 1 FROM segments g WHERE g.transcript_id=t.id AND g.speaker_id=s.id)
-            LIMIT 1""",
+            ORDER BY ch.seq DESC LIMIT 64""",
             (
                 os.environ["CP_DEVICE"],
-                int(datetime.combine(d, datetime.min.time(), ZONE).timestamp() * 1000),
+                int(datetime.combine(d - timedelta(days=6), datetime.min.time(), ZONE).timestamp() * 1000),
                 int(time.time() * 1000),
             ),
-        ).fetchone()
-        return ([(str(d), "check")] if hit else []), TTL
+        ).fetchall()
+    ttl = TTL
+    facts = set()
+    for action, due, seq in rows:
+        if due:
+            try:
+                until = datetime.fromisoformat(due)
+                if not until.tzinfo or until.astimezone(ZONE).date() != d:
+                    continue
+                left = int(until.timestamp() - time.time())
+                if left <= 0:
+                    continue
+            except (ValueError, TypeError, OverflowError):
+                continue
+        elif datetime.fromtimestamp(seq / 1000, ZONE).date() != d:
+            continue
+        code = promise(action)
+        if code:
+            facts.add((str(d), code))
+            if due:
+                ttl = min(ttl, left)
+    return sorted(facts), ttl
 
 
 def personal(name, d, identity):

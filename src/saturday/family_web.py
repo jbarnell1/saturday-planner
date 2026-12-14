@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import Form, HTTPException, Request
 
-from . import daily, family, routines
+from . import care, daily, family, routines
 
 
 def register(app, need, page, back):
@@ -208,6 +208,10 @@ def register(app, need, page, back):
             request,
             "review.html",
             user,
+            openings=care.weekly(this_week),
+            solo_planned=any(b["kind"] == "Solo" and date.fromisoformat(b["day"]).weekday() == 5
+                             for b in db.family_time(owner, today.replace(day=1), today + timedelta(days=30))
+                             if b["day"][:7] == today.isoformat()[:7]),
             upcoming=this_week,
             needs=[r for r in this_week if r["coverage"] == "Needed" and not r["finished"]],
             unclaimed=[r for r in rows if not r["mine"]],

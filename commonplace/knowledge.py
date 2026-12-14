@@ -69,12 +69,12 @@ def brief(rows, today, quiet=False):
             return tip("Keep it simple. Clear one surface and put everything away before the evening rush.", key)
     for kind in ("Date", "Family", "Child"):
         if ("saturday", kind) in live and ("buoy", "free") in live:
-            return tip(
-                "Pack a snack and choose a walk together that costs nothing.", ("saturday", kind), ("buoy", "free")
-            )
+            message = "Pack a snack and choose a walk together that costs nothing."
+            return dict(tip(message, ("saturday", kind), ("buoy", "free")), plan=kind)
     for r in rows:
         if r["source"] == "keeper" and today <= r["day"] <= today + timedelta(days=1):
-            return tip("Check the due date in Doc Keeper before making plans.", ("keeper", r["code"]))
+            return dict(tip("Check the due date in Doc Keeper before making plans.", ("keeper", r["code"])),
+                        source="keeper")
     if ("listener", "check") in live:
         return tip(
             "You marked a moment in Listener. Check whether there’s anything to follow up on.", ("listener", "check")

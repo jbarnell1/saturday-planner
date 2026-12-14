@@ -50,6 +50,12 @@ async def boundary(request: Request, call_next):
     return response
 
 
+@portal.get("/healthz")
+def health():
+    # Keep the same owner boundary as the library. The monitor needs no note or feed data.
+    return api.health()
+
+
 def source_links():
     """Only fixed operator-configured destinations. Never put facts or note data in a URL."""
     links = {}

@@ -21,6 +21,8 @@ The optional Linux timer assumes Compose installations under /srv/stacks and the
 
 ## Operations
 
+An owner-authenticated GET to `/healthz` checks PostgreSQL connectivity and returns only `{"ok":true}` on success. Monitor this path instead of the library page. Check feed freshness separately in Sources.
+
 Run `sed 's/from \. import api/from commonplace import api/' check.py | docker compose exec -T library python -` for an isolated rollback-only database check. Run the repository test suite for the owner boundary, failure fallback and vault.
 
 To extend the library add an allowlisted vocabulary, an isolated reader and a rule in knowledge.py. Enable sensitive inputs only through the owner page. Keep raw text and model output outside the feed schema. The internal brief endpoint emits at most one tip. Additional consumers need a separate scoped interface and consent before sharing.

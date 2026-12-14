@@ -58,6 +58,24 @@ def test_windows_and_completion(clock):
     assert choose(12, 0, library=tip)["title"] == "Follow through"
 
 
+def test_source_tips_for_upcoming_plans_only():
+    now = datetime(2027, 3, 3, 10, tzinfo=refresh.ZONE)
+    day = now.date()
+    block = dict(day=str(day), kind="Family", at="12:00", until="14:00", finished=False)
+    facts = [dict(source="saturday", code="Family", day=day), dict(source="buoy", code="free", day=day)]
+
+    def choose(when, blocks):
+        return care.focus(when, [], blocks, [], None, {"tip": brief(facts, day)}, ("Default", "Example"))
+
+    assert choose(now, [block])["link"] == "/time"
+    assert choose(now, [])["title"] == "Default"
+    assert choose(now, [dict(block, finished=True)])["title"] == "Default"
+    assert choose(now.replace(hour=15), [block])["title"] == "Default"
+    facts[:] = [dict(source="keeper", code="maintenance", day=day)]
+    assert choose(now, [block])["link"] == "/commonplace#week"
+    assert choose(now.replace(hour=13), [block])["title"] == "Default"
+
+
 def test_private_promise_lifecycle(monkeypatch):
     db = sqlite3.connect(":memory:")
     db.executescript("""

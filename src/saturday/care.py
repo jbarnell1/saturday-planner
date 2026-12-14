@@ -96,6 +96,15 @@ def focus(now: datetime, due, blocks, follow, household, library, default, quiet
             return idea("Confirm grocery pickup", "Check the store and pickup window. If lunch won’t work, "
                         "coordinate a Saturday pickup around nap time.", "Pickup week · open grocery list",
                         "#day-context", "See list")
+    if "07:00" <= at < "17:00" and tip:
+        if tip.get("plan") in ("Date", "Family", "Child") and any(
+            b["kind"] == tip["plan"] and not b["finished"] and b["at"] > at for b in today
+        ):
+            return idea("A free outing together", tip["message"], tip["why"], "/time", "See plan")
+        if tip.get("source") == "keeper" and not any(
+            not b["finished"] and b["at"] <= at < b["until"] for b in today
+        ):
+            return idea("A deadline coming up", tip["message"], tip["why"], "/commonplace#week", "Check dates")
     if "11:00" <= at < "17:00" and not any(b["kind"] == "Date" for b in blocks) and day.weekday() == 3:
         return idea("Make time for the two of you", "Check childcare before suggesting a date. "
                     "Pick a place she likes and handle the arrangements.", "No date reserved in the next week",
@@ -103,7 +112,8 @@ def focus(now: datetime, due, blocks, follow, household, library, default, quiet
     if current.get("tip") and "10:00" <= at < "18:30" and not routine("monday dinner"):
         return idea("A hand with the plan", current["tip"], "From your family calendar",
                     "#day-context", "Check the plan")
-    if "07:00" <= at < "17:00" and tip and not tip.get("action") and not today and not routine("monday dinner"):
+    if ("07:00" <= at < "17:00" and tip and not tip.get("action") and not tip.get("plan")
+            and not today and not routine("monday dinner")):
         return idea("A little help today", tip["message"], tip["why"])
     if at < "09:00" and routine("pick up the kids"):
         return idea("Give her a head start", "Get the kids up and dressed, then clear breakfast and pack their bags.",

@@ -105,9 +105,12 @@ def test_separate_app_identity_and_scope(monkeypatch):
     calls = []
     monkeypatch.setattr(api, "change", calls.append)
     client = TestClient(portal.portal, base_url=origin)
+    monkeypatch.setattr(api, "health", lambda: {"ok": True})
+    assert client.get("/healthz").status_code == 403
     assert client.get("/").status_code == 403
     assert client.get("/export", headers={"Tailscale-User-Login": "other@example.test"}).status_code == 403
     client.headers["Tailscale-User-Login"] = "person@example.test"
+    assert client.get("/healthz").json() == {"ok": True}
     response = client.get("/")
     assert "no-store" in response.headers["cache-control"]
     assert "&lt;script&gt;private" in response.text

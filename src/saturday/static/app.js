@@ -13,6 +13,22 @@
     });
   });
 
+  var repeat = document.querySelector("[data-repeat]");
+  if (repeat) {
+    var updateRepeat = function () {
+      repeat.form.querySelectorAll("[data-repeat-option]").forEach(function (option) {
+        option.hidden = option.dataset.repeatOption !== repeat.value;
+        var field = option.querySelector("input");
+        if (field) {
+          field.disabled = option.hidden;
+          field.required = !option.hidden;
+        }
+      });
+    };
+    repeat.addEventListener("change", updateRepeat);
+    updateRepeat();
+  }
+
   var chat = document.querySelector("form[data-chat]");
   var thread = document.querySelector("[data-thread]");
   if (thread) thread.scrollTop = thread.scrollHeight;

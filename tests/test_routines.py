@@ -29,6 +29,11 @@ def client(settings, db, clock):
     ("2027-12-31", "fortnightly", "2028-01-14", "2028-01-07"),
     ("2027-01-09", "monthly", "2027-02-13", "2027-02-06"),
     ("2027-01-30", "monthly", "2027-02-27", "2027-02-20"),
+    ("2027-01-05", "monthday", "2027-02-05", "2027-02-02"),
+    ("2027-01-31", "monthday", "2027-02-28", "2027-03-28"),
+    ("2028-01-31", "monthday", "2028-02-29", "2028-02-28"),
+    ("2027-12-30", "days:3", "2028-01-02", "2028-01-03"),
+    ("2028-02-27", "days:3", "2028-03-01", "2028-02-29"),
     ("2028-02-29", "yearly", "2029-02-28", "2032-02-28"),
 ])
 def test_calendar_dates(start, cycle, yes, no):
@@ -36,6 +41,32 @@ def test_calendar_dates(start, cycle, yes, no):
     assert routines.occurs(row, date.fromisoformat(start))
     assert routines.occurs(row, date.fromisoformat(yes))
     assert not routines.occurs(row, date.fromisoformat(no))
+
+
+def test_interval_and_all_day_end_to_end(client, db, user, clock):
+    form = dict(ROW, cycle="interval", interval="3", alert=True)
+    assert "Routine saved" in client.post(ROOT + "/save", data=form).text
+    [item] = db.routines(user["id"])
+    assert item["cycle"] == "days:3"
+    editor = client.get(ROOT + f"?edit={item['id']}").text
+    assert 'value="interval" selected' in editor and "Every 3 days" in editor
+    assert [len(d["rows"]) for d in routines.agenda([item], DAY)["days"]] == [1, 0, 0, 1, 0, 0, 1]
+    for day in (3, 4, 6, 9):
+        clock.set(2027, 3, day, 8, 15)
+        assert routines.due_alerts(db, clock()) == (["08:15"] if day != 4 else [])
+    all_day = dict(ROW, item=item["id"], at="", cycle="monthday")
+    assert "Alerts are available" in client.post(ROOT + "/save", data=dict(all_day, alert=True)).text
+    assert "Monthly on day 3" in client.post(ROOT + "/save", data=all_day).text
+    clock.set(2027, 4, 3, 8, 15)
+    assert "All day" in client.get("/today").text
+    assert not routines.due_alerts(db, clock())
+    assert routines.parse_file(json.dumps([dict(ROW, cycle="days:12", at="")]).encode())[0]["at"] == ""
+
+
+@pytest.mark.parametrize("cycle", ["interval", "days:0", "days:1", "days:366", "days:3.5", "days:abc"])
+def test_bad_intervals(cycle):
+    with pytest.raises(ValueError):
+        routines.validate(dict(ROW, cycle=cycle))
 
 
 def test_effort_counts_only_entered_estimates():

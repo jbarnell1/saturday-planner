@@ -94,7 +94,7 @@
   <div>
     {% if focus %}
     <a class="focus-row" href="#routine-{{ focus.id }}">
-      <span class="eyebrow">{{ 'Due' if ready else 'Next' }} · {{ focus.at }}</span>
+      <span class="eyebrow">{{ 'Due' if ready else 'Next' }} · {{ focus.at or 'All day' }}</span>
       <strong>{{ focus.title }}</strong>{{ f.icon('arrow') }}
     </a>
     {% endif %}
@@ -117,7 +117,7 @@
       <form class="task{% if done %} finished{% endif %}" id="routine-{{ r.id }}" method="post" action="{{ base }}/today/routines/{{ r.id }}/mark">
         <input type="hidden" name="day" value="{{ today.isoformat() }}">
         <button class="complete" name="done" value="{{ 'false' if done else 'true' }}" aria-label="{{ 'Undo' if done else 'Complete' }} {{ r.title }}"><span>{% if done %}✓{% endif %}</span></button>
-        <div><span>{{ r.title }}</span><small>{{ r.at }}{% if r.detail %} · {{ r.detail }}{% endif %}</small></div>
+        <div><span>{{ r.title }}</span><small>{{ r.at or 'All day' }}{% if r.detail %} · {{ r.detail }}{% endif %}</small></div>
         <a class="mini" href="{{ base }}/today/routines?edit={{ r.id }}#editor" aria-label="Edit {{ r.title }}">Edit</a>
       </form>
       {% endfor %}

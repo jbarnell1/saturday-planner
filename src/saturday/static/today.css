@@ -44,6 +44,7 @@
 .day-line > div, .reserve > div { flex: 1; }
 .day-line a { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; text-decoration: none; }
 .day-line a span { font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--soft); }
+.routines [data-repeat-option][hidden] { display: none; }
 .reserve small, .routine-link small { display: block; }
 .effort { padding: 16px; margin-top: 8px; background: var(--meadow); border-radius: 12px; }
 .effort progress { display: block; width: 100%; accent-color: var(--green); margin: 6px 0; }

@@ -299,7 +299,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         recurring = db.routines(user["id"])
         due = [r for r in recurring if r["mine"] and routines.occurs(r, day)]
         pending = [r for r in due if r["done_on"] != day.isoformat()]
-        ready = [r for r in pending if r["at"] <= now.strftime("%H:%M")]
+        ready = [r for r in pending if r["at"] and r["at"] <= now.strftime("%H:%M")]
         saturday = planner.this_saturday()
         plan = planner.current(saturday)
         entries = db.notebook(user["id"])
@@ -382,6 +382,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         rows = db.routines(user["id"])
         for row in rows:
             row["label"] = routines.label(row)
+            row["interval"] = routines.interval_days(row["cycle"])
         selected = next((r for r in rows if r["id"] == edit), None)
         if edit and not selected:
             raise HTTPException(404, "Routine not found.")
@@ -394,7 +395,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             weekends.append(dict(day=day, reserved=day.isoformat() in reserved,
                                  planned=planner.current(day) or planner.options(day),
                                  rows=[r for r in rows if r["mine"] and routines.occurs(r, day)
-                                       and r["cycle"] == "monthly"] +
+                                       and r["cycle"] in ("monthly", "monthday")] +
                                       [b for b in reservations if b["day"] == day.isoformat() and not b["finished"]]))
         return page(request, "routines.html", user, rows=rows, selected=selected, cycles=routines.CYCLES,
                     weekends=weekends, agenda=routines.agenda(rows, today), tz=settings.tz_name)
@@ -414,8 +415,10 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     @app.post("/today/routines/save")
     def save_routine(request: Request, item: int = Form(0), title: str = Form(""), detail: str = Form(""),
                      starts: str = Form(""), at: str = Form(""), cycle: str = Form(""), minutes: int = Form(0),
-                     mine: bool = Form(False), alert: bool = Form(False)):
+                     mine: bool = Form(False), alert: bool = Form(False), interval: str = Form("")):
         user = need(request, planner_only=True)
+        if cycle == "interval":
+            cycle = f"days:{interval}"
         try:
             row = routines.validate(dict(title=title, detail=detail, starts=starts, at=at, cycle=cycle,
                                          mine=mine, minutes=minutes))

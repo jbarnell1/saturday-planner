@@ -10,6 +10,8 @@ For Saturday mount only `brief` into the app at `/run/commonplace:ro`. Set `SAT_
 
 ## Feeds
 
+Optional launch links live in the portal's private environment. Set any of `CP_SATURDAY_URL`, `CP_KEEPER_URL`, `CP_LISTENER_URL`, `CP_SKYLIGHT_URL`, `CP_SELFKEPT_URL` or `CP_BUOY_URL` to an HTTPS app page without credentials, query or fragment. They let the owner open the original app directly from Sources or Coming up. Links are independent of feed consent. They carry no note content, record identifiers or referrer. A current feed can have zero items. Source checks report a stale or failed read as unavailable and suppress old facts.
+
 The optional Linux timer assumes Compose installations under /srv/stacks and the container names in refresh.py. Adapt the fixed readers to your installation. Install refresh.py as root-owned /usr/local/lib/commonplace/refresh.py and both units into /etc/systemd/system. Set CP_OWNER in /etc/commonplace-refresh to match SAT_CONTEXT_OWNER, CP_ZONE to match the library, and CP_DEVICE to the approved Listener device if used. Run systemctl daemon-reload and systemctl enable --now commonplace-refresh.timer. This adapter needs privileged Docker access. Keep the script, unit files and configuration administrator-controlled. No web container receives the Docker socket.
 
 * Saturday supplies planned time and due follow-ups. Skylight supplies busy days and dinner presence from Saturday's existing snapshot, with a six-hour freshness limit. Doc Keeper supplies approaching household deadline types and dates. These three start enabled. Use only for sources this owner can already access.

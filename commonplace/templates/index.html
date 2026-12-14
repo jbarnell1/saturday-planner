@@ -27,7 +27,7 @@
     <div class="mast"><img src="/static/book.svg" alt="" width="42" height="42">Private library <time>{{ library.today }}</time></div>
     <h1>Commonplace</h1>
     <p>A private place for people, promises and small things worth remembering.</p>
-    <div class="cp-links"><a href="#notes">Notes · {{ library.notes|length }}</a><a href="#week">This week</a><a href="#sources">Sources</a></div>
+    <div class="cp-links"><a href="#notes">Notes · {{ library.notes|length }}</a><a href="#week">This week</a><a href="#sources">Sources · {{ library.sources|selectattr('fresh')|list|length }}/{{ library.sources|length }} current</a></div>
   </header>
   <div class="cp-grid">
     <div>
@@ -79,15 +79,24 @@
         <p>What made life easier for someone? What deserves another look?</p>
         {% for n in library.notes if n.day >= library.week %}<a class="cp-row" href="#n-{{ n.id }}">{{ n.title }} <small>{{ n.day[5:] }}</small></a>{% endfor %}
         <h3>Coming up</h3>
-        {% for r in library.rows %}<div class="cp-row"><span>{{ r.label }}<br><small>{{ r.origin }}</small></span><small>{{ r.day[5:] }}</small></div>{% else %}<p>No current signals.</p>{% endfor %}
+        {% for r in library.rows %}
+        <div class="cp-row">
+          <span>{{ r.label }}<br><small>{% if r.source in apps %}<a href="{{ apps[r.source] }}" rel="noreferrer">{{ r.origin }} ↗</a>{% else %}{{ r.origin }}{% endif %}</small></span>
+          <small>{{ r.day[5:] }}</small>
+        </div>
+        {% else %}<p>No current signals.</p>{% endfor %}
       </section>
       <section class="card" id="sources">
-        <h2>Sources</h2><p>Only dates and categories enter this library. Disconnect to clear a source here. The original app stays unchanged.</p>
+        <h2>Sources</h2><p>Every five minutes, Commonplace checks connected apps for dates and categories. Disconnecting clears them here and leaves the original app unchanged.</p>
         {% for s in library.sources %}
-        <details>
-          <summary>{{ s.label }} · {{ 'Current' if s.fresh else ('Waiting' if s.enabled else 'Off') }}</summary>
+        {% set count = library.rows|selectattr('source','equalto',s.name)|list|length %}
+        <details id="source-{{ s.name }}">
+          <summary>{{ s.label }} · {{ 'Current' if s.fresh else ('Unavailable' if s.enabled and s.stamp else 'Waiting' if s.enabled else 'Off') }}</summary>
           <p>{{ s.detail }}</p>
+          {% if s.fresh %}<p>{{ count ~ ' current ' ~ ('item' if count == 1 else 'items') if count else 'Connected. Nothing to show right now.' }}</p>
+          {% elif s.enabled and s.stamp %}<p>Previous information is hidden until the next successful check.</p>{% endif %}
           {% if s.stamp %}<small>Last check {{ s.stamp }}</small>{% endif %}
+          {% if s.name in apps %}<a href="{{ apps[s.name] }}" rel="noreferrer">Open {{ s.label }} ↗</a>{% endif %}
           <form method="post"><input type="hidden" name="source" value="{{ s.name }}"><button name="action" value="{{ 'revoke' if s.enabled else 'enable' }}">{{ 'Disconnect and clear' if s.enabled else 'Connect' }}</button></form>
         </details>
         {% endfor %}

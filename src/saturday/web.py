@@ -113,6 +113,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     templates.env.filters.update(clock=clock_label, money=money, day=day_label, hours_text=hours_text)
     templates.env.filters["monthname"] = lambda value: month_abbr[int(value)]
     templates.env.globals.update(
+        moment_topic=family.MOMENT_TOPIC,
         available_gestures=daily.IDEAS.keys(), available_moments=family.MOMENTS, note_topics=family.TOPICS,
         ROLES=ROLES, KIND_LABEL=KIND_LABEL, WINDOWS=WINDOWS, REASONS=TURN_DOWN_REASONS, EFFECTS=EFFECTS,
         STATUS_STEPS=STATUS_STEPS, version=__version__, maps_url=lambda stop: (
@@ -172,7 +173,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             path=request.url.path,
         )
         response = templates.TemplateResponse(request, name, context)
-        if name in {"notebook.html", "time.html", "reflect.html", "review.html", "suggest.html",
+        if name in {"notebook.html", "moments.html", "time.html", "reflect.html", "review.html", "suggest.html",
                     "today.html", "routines.html", "settings.html"}:
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Referrer-Policy"] = "no-referrer"

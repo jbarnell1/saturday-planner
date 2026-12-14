@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import Form, HTTPException, Request
 
-from . import care, daily, family, routines
+from . import care, commonplace, daily, family, routines
 
 
 def register(app, need, page, back):
@@ -24,9 +24,9 @@ def register(app, need, page, back):
             **kwargs,
         )
 
-    def entry_for(owner, item):
+    def entry_for(owner, item, *, planning=False):
         entry = db.entry(owner, item)
-        if not entry:
+        if not entry or (planning and entry["topic"] == family.MOMENT_TOPIC):
             raise HTTPException(404, "This note is no longer available.")
         return entry
 
@@ -36,34 +36,35 @@ def register(app, need, page, back):
         selected = entry_for(user["id"], edit) if edit else None
         return notebook_page(request, user, selected, topic, view)
 
-    def notebook_page(request, user, selected, topic="Remember", view="all", error=""):
+    def notebook_page(request, user, selected, topic="Remember", view="all", error="", query=""):
         entries = db.notebook(user["id"])
-        if view == "pinned":
+        if selected:
+            view = "moments" if selected["topic"] == family.MOMENT_TOPIC else "all"
+        if view == "moments":
+            entries = [n for n in entries if n["topic"] == family.MOMENT_TOPIC]
+        elif view == "pinned":
             entries = [n for n in entries if n["pinned"]]
-        if view == "reminders":
+        elif view == "reminders":
             entries = sorted((n for n in entries if n["remind"] and not n["checked"]), key=lambda n: n["remind"])
+        if needle := query.strip().casefold():
+            entries = [n for n in entries if needle in " ".join([n["person"], n["topic"], n["body"]]).casefold()]
         return personal(
             request,
-            "notebook.html",
+            "moments.html" if view == "moments" else "notebook.html",
             user,
             entries=entries,
+            show_library=commonplace.enabled(settings, user) and settings.commonplace_url,
             selected=selected,
             view=view,
             topic=topic if topic in family.TOPICS else "Remember",
-            query="",
+            query=query,
             error=error,
         )
 
     @app.post("/notebook/search")
-    def search(request: Request, query: str = Form("")):
+    def search(request: Request, query: str = Form(""), view: str = Form("all")):
         user = need(request, planner_only=True)
-        needle = query.strip().casefold()
-        entries = [
-            n for n in db.notebook(user["id"]) if needle in " ".join([n["person"], n["topic"], n["body"]]).casefold()
-        ]
-        return personal(
-            request, "notebook.html", user, entries=entries, selected=None, view="all", query=query, topic="Remember"
-        )
+        return notebook_page(request, user, None, view=view, query=query)
 
     @app.post("/notebook/save")
     def save_note(
@@ -87,12 +88,25 @@ def register(app, need, page, back):
         saved = db.save_entry(user["id"], item, row)
         if not saved:
             raise HTTPException(404, "Note unavailable.")
+        if topic == family.MOMENT_TOPIC:
+            return back(request, f"/notebook?view=moments#entry-{saved}", message="Moment saved.")
         return back(request, f"/notebook#entry-{saved}", message="Note saved.")
 
     @app.post("/notebook/{item}/action")
     def note_action(request: Request, item: int, action: str = Form(...), home: bool = Form(False)):
         user = need(request, planner_only=True)
         entry = entry_for(user["id"], item)
+        if action in ("keep", "restore"):
+            if not db.move_moment(user["id"], item, to_moments=action == "keep"):
+                raise HTTPException(409, "Only unpinned Remember notes without reminders can move.")
+            if action == "keep":
+                return back(request, f"/notebook?view=moments#entry-{item}", message="Saved to Little moments.")
+            return back(request, f"/notebook#entry-{item}", message="Moved back to notes.")
+        if entry["topic"] == family.MOMENT_TOPIC:
+            if action != "delete":
+                raise HTTPException(400, "Little moments stay in your notebook.")
+            db.entry_action(user["id"], item, action)
+            return back(request, "/notebook?view=moments", message="Moment deleted.")
         if action not in ("done", "undo", "snooze", "pin", "delete"):
             raise HTTPException(400, "Choose a note action.")
         tomorrow = planner.today() + timedelta(days=1)
@@ -107,7 +121,7 @@ def register(app, need, page, back):
         selected = db.block(owner, edit) if edit else None
         if edit and not selected:
             raise HTTPException(404, "Time unavailable.")
-        source = entry_for(owner, note) if note else None
+        source = entry_for(owner, note, planning=True) if note else None
         return time_page(request, user, selected, source, kind, day)
 
     def time_page(request, user, selected, source=None, kind="Date", day="", error=""):
@@ -248,7 +262,7 @@ def register(app, need, page, back):
         note: int = Form(0),
     ):
         user = need(request, planner_only=True)
-        source = entry_for(user["id"], note) if note else None
+        source = entry_for(user["id"], note, planning=True) if note else None
         try:
             choices = family.suggestions(gesture, audience, moment, planner.today())
         except ValueError as exc:

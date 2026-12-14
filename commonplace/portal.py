@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -11,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import api
+from .knowledge import SOURCES
 
 ROOT = Path(__file__).parent
 portal = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
@@ -48,6 +50,22 @@ async def boundary(request: Request, call_next):
     return response
 
 
+def source_links():
+    """Only fixed operator-configured destinations. Never put facts or note data in a URL."""
+    links = {}
+    for key in SOURCES:
+        url = os.getenv(f"CP_{key.upper()}_URL", "").strip()
+        try:
+            parsed = urlsplit(url)
+            if (parsed.scheme == "https" and parsed.hostname and parsed.username is None
+                    and not parsed.query and not parsed.fragment and "\\" not in url
+                    and (parsed.port is None or parsed.port > 0)):
+                links[key] = url
+        except ValueError:
+            continue
+    return links
+
+
 @portal.get("/")
 def home(request: Request):
     data = api.home()
@@ -65,7 +83,7 @@ def home(request: Request):
         a, b = edge["a"], edge["b"]
         notes[a]["related"].append(b)
         notes[b]["related"].append(a)
-    return templates.TemplateResponse(request, "index.html", dict(library=data, by_id=notes))
+    return templates.TemplateResponse(request, "index.html", dict(library=data, by_id=notes, apps=source_links()))
 
 
 @portal.post("/")

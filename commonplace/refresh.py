@@ -67,7 +67,8 @@ def saturday(d, owner):
     return planner_query(
         """SELECT day,kind FROM family_time WHERE owner=? AND finished=0 AND day BETWEEN ? AND ?
             AND kind IN ('Date','Solo','Creative','Child','Family')
-            UNION SELECT remind,'follow' FROM notebook WHERE owner=? AND checked=0 AND remind BETWEEN ? AND ?""",
+            UNION SELECT substr(remind,1,10),'follow' FROM notebook
+            WHERE owner=? AND checked=0 AND substr(remind,1,10) BETWEEN ? AND ?""",
         (owner, str(d), end, owner, str(d), end),
     ), TTL
 

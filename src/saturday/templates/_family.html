@@ -7,6 +7,17 @@
 </header>
 {% endmacro %}
 
+{% macro moment_card(n, base) %}
+<article class="card keepsake" id="entry-{{ n.id }}">
+  <div class="entry-head">
+    <span class="topic">{{ icon('time') }} {{ n.person or 'Little moment' }}</span>
+    <a class="mini" href="{{ base }}/notebook?edit={{ n.id }}#write">Edit</a>
+  </div>
+  <p class="preserve">{{ n.body }}</p>
+  <small><time datetime="{{ n.saved }}">{{ n.saved|day('short') }}, {{ n.saved[:4] }}</time></small>
+</article>
+{% endmacro %}
+
 {% macro note_card(n, base, topics, home=false, today=none) %}
 <article class="entry" id="entry-{{ n.id }}">
   <div class="entry-head">
@@ -28,6 +39,9 @@
     {% if not home %}
     <button class="mini" name="action" value="pin">{{ 'Unpin' if n.pinned else 'Pin' }}</button>
     <a class="mini" href="{{ base }}/time?note={{ n.id }}&amp;kind={{ 'Creative' if n.topic == 'Interest' else 'Date' }}#book">Plan time</a>
+    {% if n.topic == 'Remember' and not n.remind and not n.pinned %}
+    <button class="mini" name="action" value="keep">Keep as a moment</button>
+    {% endif %}
     {% endif %}
   </form>
   {% if not home %}

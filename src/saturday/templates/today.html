@@ -98,6 +98,7 @@
       <strong>{{ focus.title }}</strong>{{ f.icon('arrow') }}
     </a>
     {% endif %}
+    {% if household_day %}{% include '_day_context.html' %}{% endif %}
     {% if follow %}
     <section class="card" id="follow">
       <div class="title-row"><h2>Follow up</h2><a class="mini" href="{{ base }}/notebook?view=reminders">Notebook →</a></div>

@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, daily, engine, family, family_web, ics, learning, routines
+from . import __version__, auth, daily, day_context, engine, family, family_web, ics, learning, routines
 from . import rules as rules_mod
 from . import setup as setup_mod
 from .claude import Claude
@@ -311,6 +311,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             request, "today.html", user, slot=slot, title=title, detail=detail,
             next_idea=(idea + 1) % len(daily.IDEAS[gesture][audience]), verse=verse,
             practice=daily.PRACTICE[verse.reference], follow=follow,
+            household_day=day_context.read(settings, user["id"], now),
             featured=featured[day.toordinal() % len(featured)] if featured else None,
             blocks=[b for b in blocks if not b["finished"]], kinds=family.KINDS,
             departure=family.departure(db, user["id"], plan),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Today can show one signed-in planner a private week of calendar entries, planned meals,
+  shopping items and daily suggestions from an optional read-only snapshot. Stale data
+  stays hidden. See the [setup guide](docs/FAMILY.md#daily-context).
+
 ## 0.5.1
 
 - Routines can repeat every 2 to 365 days from their first date or on a fixed day of

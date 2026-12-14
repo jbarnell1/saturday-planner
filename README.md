@@ -271,6 +271,7 @@ touching code. The machine settings below go in `.env`.
 | `SAT_DAILY_NTFY_URL`, `SAT_DAILY_NTFY_TOKEN` | Separate topic and optional bearer token for daily reflections |
 | `SAT_REMINDER_NTFY_URL_<id>`, `SAT_REMINDER_NTFY_TOKEN_<id>` | Optional separate reminder delivery by planner account number |
 | `SAT_BUDGET_FILE` | Path to a read-only JSON summary from the external budget service |
+| `SAT_CONTEXT_FILE`, `SAT_CONTEXT_OWNER` | Optional [daily context](docs/FAMILY.md#daily-context) file and the one planner account number allowed to view it |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
 | `SAT_NOMINATIM_URL`, `SAT_VALHALLA_URL` | Where towns are found and drive times worked out. Empty switches one off |
 | `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |

@@ -65,6 +65,8 @@ class Settings:
     daily_ntfy_token: str = ""
     reminder_topics: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
     budget_file: str = ""
+    context_file: str = ""
+    context_owner: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     valhalla_url: str = "https://valhalla1.openstreetmap.de"
@@ -130,6 +132,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
         daily_ntfy_token=get("DAILY_NTFY_TOKEN"),
         reminder_topics=topics,
         budget_file=get("BUDGET_FILE"),
+        context_file=get("CONTEXT_FILE"),
+        context_owner=get("CONTEXT_OWNER"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
         valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),

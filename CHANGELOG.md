@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Routines can repeat every 2 to 365 days from their first date or on a fixed day of
+  each month. Monthly by weekday remains available.
+- Leave the time blank to show a routine all day. Timed alerts still require an explicit time.
+
 ## 0.5.0
 
 - **Today** brings daily gestures, personal tasks and Saturday departure planning together.

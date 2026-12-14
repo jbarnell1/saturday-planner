@@ -17,7 +17,7 @@
         <div>
           {% for r in entry.rows %}
           <a href="{{ base }}/today/routines?edit={{ r.id }}#editor">
-            <span>{{ r.at }}</span><strong>{{ r.title }}{% if r.done_on == entry.day.isoformat() %} ✓{% endif %}</strong>
+            <span>{{ r.at or 'All day' }}</span><strong>{{ r.title }}{% if r.done_on == entry.day.isoformat() %} ✓{% endif %}</strong>
           </a>
           {% else %}<small>Open</small>{% endfor %}
         </div>
@@ -37,7 +37,7 @@
       <p class="fine">Reserve a whole Saturday to block outing proposals. The date becomes a shared blackout and can affect monthly outing limits. Your routine details stay here.</p>
       {% for w in weekends %}
       <div class="reserve">
-        <div><strong>{{ w.day|day("short") }}</strong>{% for r in w.rows %}<small>{{ r.at }} · {{ r.title }}</small>{% endfor %}</div>
+        <div><strong>{{ w.day|day("short") }}</strong>{% for r in w.rows %}<small>{{ r.at or 'All day' }} · {{ r.title }}</small>{% endfor %}</div>
         {% if w.reserved %}<a class="mini" href="{{ base }}/settings#blackouts">Reserved</a>
         {% elif w.planned %}<a class="mini" href="{{ base }}/plan?date={{ w.day }}">Review plan</a>
         {% else %}
@@ -59,11 +59,15 @@
         <label>What does finished look like?<textarea rows="2" name="detail" maxlength="360">{{ selected.detail if selected else '' }}</textarea></label>
         <div class="grid-2">
           <label>First date<input type="date" name="starts" required value="{{ selected.starts if selected else today.isoformat() }}"></label>
-          <label>Local time<input type="time" name="at" required value="{{ selected.at if selected else '08:00' }}"></label>
+          <label>Local time<input type="time" name="at" value="{{ selected.at if selected else '08:00' }}"><small>Leave blank for all day. Alerts need a time.</small></label>
         </div>
-        <label>Repeat<select name="cycle">
-          {% for key, label in cycles.items() %}<option value="{{ key }}" {% if key == (selected.cycle if selected else 'weekly') %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select><small>Monthly follows the first, second, third or fourth weekday of the chosen date. A fifth means the last.</small></label>
+        {% set cycle = 'interval' if selected and selected.interval else selected.cycle if selected else 'weekly' %}
+        <label>Repeat<select name="cycle" data-repeat>
+          {% for key, label in cycles.items() %}<option value="{{ key }}" {% if key == cycle %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+        <label data-repeat-option="interval">Days between repeats<input type="number" name="interval" min="2" max="365" value="{{ selected.interval if selected and selected.interval else 3 }}"><small>For “Every few days”, count from the first date even if you miss a day.</small></label>
+        <small data-repeat-option="monthday">Monthly by date uses the same day number, or the last day in shorter months.</small>
+        <small data-repeat-option="monthly">Monthly by weekday follows the first, second, third or fourth weekday of the chosen date. A fifth means the last.</small>
         <label>Estimated minutes per occurrence<input name="minutes" type="number" min="0" max="1440" value="{{ selected.minutes if selected else 0 }}" required><small>Use zero to leave this out of the workload estimate.</small></label>
         <label class="tick"><input type="checkbox" name="mine" value="true" {% if not selected or selected.mine %}checked{% endif %}>I own this. Show it on Today.</label>
         {{ f.alert_option(selected and selected.alert, reminder_push, own_topic, paused) }}
@@ -84,7 +88,7 @@
       {% for r in rows %}
       <a class="routine-link" href="{{ base }}/today/routines?edit={{ r.id }}#editor">
         <strong>{{ r.title }}</strong>
-        <small>{{ r.label }} · {{ r.at }}{% if not r.mine %} · Unclaimed{% endif %}{% if r.alert %} · Alert on{% endif %}</small>
+        <small>{{ r.label }} · {{ r.at or 'All day' }}{% if not r.mine %} · Unclaimed{% endif %}{% if r.alert %} · Alert on{% endif %}</small>
       </a>
       {% else %}<p class="fine">Add a routine or import a list to get started.</p>{% endfor %}
     </section>

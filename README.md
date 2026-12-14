@@ -163,8 +163,11 @@ server operator. Never put personal information in the no-sign-in demo.
 ]
 ```
 
-Use `daily`, `weekly`, `fortnightly`, `monthly` or `yearly`. Monthly repeats on the same
-numbered weekday, with a fifth occurrence meaning the last one. February 29 anniversaries
+Use `daily`, `weekly`, `fortnightly`, `monthly`, `monthday`, `yearly` or an interval like
+`days:3` (2 to 365 days from the first date). Leave `at` blank for an all-day item with
+no alert. Use `monthly` for the same numbered weekday, with a fifth occurrence meaning
+the last one. Use `monthday` for a fixed date, falling back to the last day of a shorter
+month and returning to the original day when possible. February 29 anniversaries
 fall on February 28 in shorter years. Existing titles are skipped. Imports never turn
 on alerts or reserve dates. Keep personal import files outside the public source tree.
 

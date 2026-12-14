@@ -15,8 +15,8 @@ uv run --with playwright python scripts/shots.py http://127.0.0.1:8061
 ```
 
 The script walks the demo week forward (approve, confirm hours, discussed), so start from a
-fresh demo each time. Phone shots are 390x844 and the desktop shot is 1440x900, both at scale 2.
-The Today shots come first, before any outing decisions.
+fresh demo each time. Phone shots are 390x844 and desktop shots are 1440x900, both at scale 2.
+Today, routines, notebook, family time, reflection and weekly review come before any outing decisions.
 
 ## The logo
 

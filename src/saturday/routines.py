@@ -107,9 +107,14 @@ def agenda(rows: list[dict], today: date) -> dict:
     return {"days": days, "mine": mine, "total": total}
 
 
-def due_alerts(db: DB, now: datetime) -> list[str]:
+def due_by_owner(db: DB, now: datetime) -> set[tuple[int, str]]:
     if not 6 <= now.hour < 22:
-        return []
+        return set()
     earliest = max(now - timedelta(minutes=9), now.replace(hour=6, minute=0))
     rows = db.routine_alerts(now.date(), earliest.strftime("%H:%M"), now.strftime("%H:%M"))
-    return sorted({row["at"] for row in rows if occurs(row, now.date())})
+    private = db.personal_alerts(now.date(), earliest.strftime("%H:%M"), now.strftime("%H:%M"))
+    return {(row["owner"], row["at"]) for row in private + rows if "cycle" not in row or occurs(row, now.date())}
+
+
+def due_alerts(db: DB, now: datetime) -> list[str]:
+    return sorted({at for _, at in due_by_owner(db, now)})

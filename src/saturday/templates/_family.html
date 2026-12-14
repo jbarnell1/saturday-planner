@@ -1,0 +1,87 @@
+{% import "_navigation.html" as nav %}
+{% macro icon(key) %}{{ nav.icon(key) }}{% endmacro %}
+{% macro heading(name, blurb, glyph, color="sage") %}
+<header class="page-heading">
+  <span class="medallion {{ color }}">{{ icon(glyph) }}</span>
+  <div><h1>{{ name }}</h1><p>{{ blurb }}</p></div>
+</header>
+{% endmacro %}
+
+{% macro note_card(n, base, topics, home=false, today=none) %}
+<article class="entry" id="entry-{{ n.id }}">
+  <div class="entry-head">
+    <span class="topic">{{ n.topic }}{% if n.person %} · {{ n.person }}{% endif %}</span>
+    {% if n.pinned %}<small>Pinned</small>{% endif %}
+  </div>
+  <p class="preserve">{{ n.body }}</p>
+  {% if n.remind %}
+  <small>{{ 'Followed up' if n.checked else 'Reminder' }} · {{ n.remind[:10]|day('short') }} at {{ n.remind[11:] }}{% if n.alert and not n.checked %} · Alert on{% endif %}</small>
+  {% endif %}
+  {% if home and not n.checked %}<p class="hint">{{ topics[n.topic] }}</p>{% endif %}
+  <form class="inline-actions" method="post" action="{{ base }}/notebook/{{ n.id }}/action">
+    {% if home %}<input type="hidden" name="home" value="true">{% endif %}
+    {% if n.remind %}
+      <button class="mini" name="action" value="{{ 'undo' if n.checked else 'done' }}">{{ 'Undo' if n.checked else 'Done' }}</button>
+      {% if not n.checked and today and n.remind[:10] <= today.isoformat() %}<button class="mini" name="action" value="snooze">Tomorrow</button>{% endif %}
+    {% endif %}
+    <a class="mini" href="{{ base }}/notebook?edit={{ n.id }}#write">Edit</a>
+    {% if not home %}
+    <button class="mini" name="action" value="pin">{{ 'Unpin' if n.pinned else 'Pin' }}</button>
+    <a class="mini" href="{{ base }}/time?note={{ n.id }}&amp;kind={{ 'Creative' if n.topic == 'Interest' else 'Date' }}#book">Plan time</a>
+    {% endif %}
+  </form>
+  {% if not home %}
+  <details class="sub-card">
+    <summary>Find a thoughtful way to follow up</summary>
+    {{ assistant(base, n.id, 'Gifts' if n.topic == 'Gift' else 'Compliments' if n.topic == 'Appreciation' else 'Time') }}
+  </details>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% macro assistant(base, note=0, gesture='Time', audience='partner') %}
+<form method="post" action="{{ base }}/today/suggest" class="stack" data-busy="Choosing…">
+  <input type="hidden" name="note" value="{{ note }}">
+  <div class="split">
+    <label>For<select name="audience"><option value="partner">My partner</option><option value="kids" {% if audience == 'kids' %}selected{% endif %}>My kids</option></select></label>
+    <label>Gesture<select name="gesture">{% for g in available_gestures %}<option {% if gesture == g %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></label>
+  </div>
+  <label>What fits right now?<select name="moment">{% for m in available_moments %}<option>{{ m }}</option>{% endfor %}</select></label>
+  <label class="tick"><input type="checkbox" name="use_ai" value="true">Use Claude for this choice</label>
+  <p class="fine">Claude sees only the selected situation and a list of ready-made ideas. Notes, names and money stay here. Without Claude, the app chooses locally.</p>
+  <button class="btn">Find an idea</button>
+</form>
+{% endmacro %}
+
+{% macro alert_option(enabled, push, own_topic, paused) %}
+<label class="tick"><input type="checkbox" name="alert" value="true" {% if enabled %}checked{% endif %}>Send a generic alert at this time</label>
+<small>All planners can see the alert time. The message only asks you to open Today. Choose 6 AM to 9:59 PM. {% if not push %}Delivery is off until the scheduler and a topic are configured for you.{% elif own_topic %}Sent to your separate reminder topic.{% else %}Everyone on the daily ntfy topic receives it.{% endif %}{% if paused %} Paused today.{% endif %}</small>
+{% endmacro %}
+
+{% macro block_card(b, base, today, kinds, compact=false) %}
+<article class="time-block {{ 'closed' if b.finished else '' }}">
+  <div class="date-stamp"><span>{{ b.day[5:7]|monthname }}</span><strong>{{ b.day[-2:]|int }}</strong></div>
+  <div class="block-copy">
+    <small>{{ kinds[b.kind] }} · {{ b.at }} to {{ b.until }}</small>
+    <h3>{{ b.title }}{% if b.finished %} ✓{% endif %}</h3>
+    {% if b.clash and not b.finished %}<p class="warn-text">Overlaps a planned outing. Check both times.</p>{% endif %}
+    {% if b.coverage != "Not needed" %}
+    <span class="tag {{ 'waiting' if b.coverage == 'Needed' else '' }}">{{ 'Arrange childcare' if b.coverage == 'Needed' else 'Childcare confirmed' if b.coverage == 'Confirmed' else b.coverage }}{% if b.helper %} · {{ b.helper }}{% endif %}</span>
+    {% endif %}
+    {% if b.detail and not compact %}<p class="preserve">{{ b.detail }}</p>{% endif %}
+    <form class="inline-actions" method="post" action="{{ base }}/time/{{ b.id }}/action">
+      {% if b.coverage == 'Needed' and not b.finished %}<button name="action" value="confirm" class="mini">Confirm care</button>{% endif %}
+      {% if b.day <= today.isoformat() %}<button name="action" value="{{ 'undo' if b.finished else 'done' }}" class="mini">{{ 'Undo' if b.finished else 'Mark done' }}</button>{% endif %}
+      <a class="mini" href="{{ base }}/time?edit={{ b.id }}#book">{{ 'Details' if compact else 'Edit or move' }}</a>
+    </form>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro gift_tip(gift) %}
+{% if gift.unavailable %}<p class="fine">Gift budget unavailable. Choose something free today.</p>
+{% elif gift %}
+<p class="fine">Gift budget · {{ gift.available|money if gift.available > 0 else '$0' }} available · updated {{ gift.updated }}</p>
+{% if gift.available >= 5 %}<p>Consider a favorite treat with a handwritten note. Stay under {{ [10, gift.available]|min|money }}.</p>{% endif %}
+{% endif %}
+{% endmacro %}

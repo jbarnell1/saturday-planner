@@ -170,6 +170,47 @@ VERSES = (
         "JAS01",
         "So, then, my beloved brothers, let every man be swift to hear, slow to speak, and slow to anger;",
     ),
+    Verse("Romans 12:15", "ROM12", "Rejoice with those who rejoice. Weep with those who weep."),
+    Verse("Colossians 3:14", "COL03", "Above all these things, walk in love, which is the bond of perfection."),
+    Verse("1 John 4:21", "1JN04",
+          "This commandment we have from him, that he who loves God should also love his brother."),
+    Verse("Psalm 133:1", "PSA133", "See how good and how pleasant it is for brothers to live together in unity!"),
+    Verse("Matthew 5:9", "MAT05", "Blessed are the peacemakers, for they shall be called children of God."),
+    Verse("Psalm 118:24", "PSA118", "This is the day that the LORD has made. We will rejoice and be glad in it!"),
+    Verse("Proverbs 16:24", "PRO16", "Pleasant words are a honeycomb, sweet to the soul, and health to the bones."),
+    Verse("Hebrews 13:16", "HEB13",
+          "But don’t forget to be doing good and sharing, for with such sacrifices God is well pleased."),
+    Verse("Ephesians 4:32", "EPH04",
+          "And be kind to one another, tender hearted, forgiving each other, just as God also in Christ forgave you."),
+)
+
+PRACTICE = {
+    "1 Corinthians 16:14": "Choose one ordinary job and finish it quietly, all the way through cleanup.",
+    "Galatians 6:2": "Notice a task someone else keeps remembering. Take responsibility for the next step.",
+    "Proverbs 15:1": "When you feel defensive, pause and say back what you heard before you answer.",
+    "1 Thessalonians 5:17": "Pray for one specific concern your partner shared. Tell them you remembered.",
+    "James 1:22": "Follow through on something you said you would do. Start with five minutes.",
+    "1 Thessalonians 5:18": "Tell someone at home exactly what you appreciated today.",
+    "James 1:19": "Ask how the day really went. Let the silence last long enough for a second answer.",
+    "Romans 12:15": "Ask whether a loved one wants company, a listening ear or help solving something.",
+    "Colossians 3:14": "Give the next person who comes through the door your full attention.",
+    "1 John 4:21": "Make time to check in with someone who has been left out.",
+    "Psalm 133:1": "Invite everyone to name one thing that would make tomorrow gentler.",
+    "Matthew 5:9": "If a conversation went badly, own your part and ask to try again.",
+    "Psalm 118:24": "Let a child show you something small that delighted them today.",
+    "Proverbs 16:24": "Name a strength you saw in your partner this week. Tell them when you noticed it.",
+    "Hebrews 13:16": "Give someone an uninterrupted stretch of time. Take care of what would interrupt them.",
+    "Ephesians 4:32": "Repair a small hurt without adding a defense or asking for anything in return.",
+}
+
+PRAYERS = (
+    ("Entryway", "Pray for a warm welcome, patience on rushed mornings and safe returns."),
+    ("Kitchen", "Give thanks for food and for everyone who notices what the household needs."),
+    ("Living room", "Pray for real attention when someone has a story to tell."),
+    ("Bedroom", "Pray for rest and for honest, gentle conversations between you."),
+    ("Play space", "Pray for each child’s curiosity, courage and friendships."),
+    ("Workspace", "Pray for the gifts and ambitions each adult wants room to pursue."),
+    ("Table", "Pray for laughter, reconciliation and room for everyone’s voice."),
 )
 
 

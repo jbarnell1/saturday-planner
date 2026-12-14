@@ -5,8 +5,7 @@
 <h1 align="center">Saturday Planner</h1>
 
 <p align="center">
-  Proposes a family outing for each Saturday by Wednesday morning, so nobody makes household
-  decisions on Saturday morning.
+  A self-hosted family planner for everyday care, time together and Saturday outings.
 </p>
 
 <p align="center">
@@ -19,18 +18,22 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/phone-household.png" width="30%" alt="The household page on a phone: leave at 8:15, three stops with times and costs, home by 1:30, the forecast and what to pack">
+  <img src="docs/screenshots/phone-today.png" width="30%" alt="Today on a phone, with a thoughtful idea and reminders">
   &nbsp;
-  <img src="docs/screenshots/phone-plan.png" width="30%" alt="The planning view: a note from Claude about the week, budget left, out-of-town and nap-stretch counters, and the first option">
+  <img src="docs/screenshots/phone-time.png" width="30%" alt="Family time with an evening to create and a date in the park">
   &nbsp;
-  <img src="docs/screenshots/phone-option.png" width="30%" alt="One option with its reasons, a packing list, and the Approve, Re-roll and Not this one buttons">
+  <img src="docs/screenshots/phone-household.png" width="30%" alt="Saturday itinerary with leave time, stops, costs and packing list">
 </p>
 
 <p align="center"><sub>Screenshots show <code>sat demo</code>: an invented family in an invented town. See <a href="docs/screenshots/README.md">how they were made</a>.</sub></p>
 
 ## What it is
 
-A self-hosted web app for one household. Every Wednesday at 6:00 AM it builds two options for
+A planner opens **Today** to remember what someone said, pick up a household responsibility
+or protect a stretch of time for someone else. A private notebook connects those moments to
+dates, follow-ups, prayer and a weekly review. [Walk through a week](docs/FAMILY.md).
+
+Every Wednesday at 6:00 AM the outing planner builds two options for
 the coming Saturday: where to go, when to leave, what each stop costs and when you will be home.
 One parent picks an option, talks it over with the other in person, and taps Discussed. Only
 then does the plan show on the page both adults see. On Saturday that page is the itinerary.
@@ -48,7 +51,12 @@ is unavailable the rules engine plans alone.
 - **Today** gives each planner a personal list, daily chores, dated reminders and 40 ideas
   for showing care. Pick your partner or your kids, then choose a compliment, gift, time
   together, kindness or affection. Everything works without an AI key or a purchase.
-
+- **Notebook** lets you pin a memory, follow up on a promise, collect gift ideas and plan time.
+- **Family time** keeps track of dates, childcare, creative evenings, solo mornings and time
+  with a child. Make a short series, alternate helpers and confirm each date individually.
+- **Routines and weekly review** show planned work, completed estimates and unclaimed tasks.
+  The departure checklist works back from the Saturday leave time.
+- **Reflection** pairs a WEB passage with a practical action, a prayer prompt and optional ntfy delivery.
 - **Options by Wednesday, without anyone remembering to start it.** One nap-safe plan and one
   nap-stretch plan, each timed to the minute and priced for the whole family.
 - **House rules that hold.** Budget, outing window, nap-stretch days and out-of-town Saturdays
@@ -91,7 +99,7 @@ is unavailable the rules engine plans alone.
 
 Open **Today** as a planner. The installed app and local planner sign-in open it first.
 The Saturday tab and `/` still open the shared itinerary, including for household accounts.
-Find Learned under Ideas.
+On a phone, use More for Reflection, Weekly review and outing tools including Learned.
 
 - Try **For my partner → Gifts → Another idea**, or **For my kids → Compliments**.
   Save an idea to your own list or act on it without logging anything. A new suggestion and
@@ -106,12 +114,13 @@ Find Learned under Ideas.
   configured time zone. All planners share those settings and the notification log.
   The scheduler must be running. Set `SAT_DAILY_NTFY_URL` to a separate topic for phone
   delivery, plus `SAT_DAILY_NTFY_TOKEN` if needed and `SAT_PUBLIC_URL` for the tap target.
-  A push contains a local suggestion and a verse. Everyone on that topic can read it.
+  A push contains a verse, application and family idea, or just the reference. Everyone
+  on that topic can read it. You can pause reflections and personal alerts for the day.
   Missed slots expire after 30 minutes or at the next period, whichever comes first.
   The app records a failed push in its notification log without retrying.
-- The seven readings come from the [World English Bible, Protestant Edition](https://ebible.org/engwebp/).
-  Only tapping the reference visits the chapter online. The budget shown is the existing
-  outing budget. No bank or payment service is connected.
+- The 16 readings come from the [World English Bible, Protestant Edition](https://ebible.org/engwebp/).
+  Only tapping the chapter link visits the website. A separate, optional budget file can
+  show available amounts for gifts and outings. See the [adapter format](docs/FAMILY.md#budget-adapter).
 
 [Phone preview](docs/screenshots/phone-today.png) · [Desktop preview](docs/screenshots/desktop-today.png)
 
@@ -129,7 +138,8 @@ Existing plans and options must be reviewed first. Remove the blackout under Set
 This affects the normal monthly rules and outing nudges. Creating a monthly routine alone
 does not reserve a date. The calendar feed still contains only discussed and completed plans.
 
-Optional routine alerts use the daily ntfy topic. Enable each individually in the editor.
+Optional alerts for routines, notes and family time use the daily ntfy topic by default.
+You can configure [separate reminder topics](docs/FAMILY.md#notifications). Enable each alert individually.
 The generic message and its time are visible to all subscribers and planners. The title and
 details of the routine stay in the planner account. Alerts at one time are combined across
 accounts, use local server time from 06:00 through 21:59 and expire after ten minutes.
@@ -166,7 +176,7 @@ Try it with the invented demo household. No API key, no setup:
 docker run --rm -p 8061:8061 ghcr.io/jbarnell1/saturday-planner sat demo --host 0.0.0.0
 ```
 
-Open <http://localhost:8061>. The demo is pinned to a Wednesday morning with options waiting.
+Open <http://localhost:8061/today>. The demo is pinned to a Wednesday morning with options waiting.
 
 To run it for your own household:
 
@@ -223,6 +233,8 @@ evening or a full day.
 - **The Claude API**, only if you set `ANTHROPIC_API_KEY`. Prompts carry first names, ages, the
   home town, your house rules, the idea bank and the outing history. They never carry a home
   address. The discovery job, off by default, adds web search.
+  The optional personal idea selector has its own request with only a fixed situation label
+  and curated choices. Notebook entries, family time, routines and external balances stay local.
 - **Google Maps (Places API)**, only if you set `GOOGLE_MAPS_API_KEY`: the name of a place in
   your idea bank and its town, to get its opening hours and address back. The place ID is kept;
   the hours and address are a short-lived cache that is looked up again each week.
@@ -232,7 +244,8 @@ evening or a full day.
 - **Web search through the Claude API**, for the admission price of ideas that have none (a
   setting, on by default when there is a key): the place's name and town.
 - **Your ntfy server**, only for the topics you configure. Outing nudges use `SAT_NTFY_URL`.
-  Optional daily reflections use `SAT_DAILY_NTFY_URL`.
+  Optional daily reflections use `SAT_DAILY_NTFY_URL`. Personal alerts send a generic prompt
+  to open Today, using that topic or a dedicated topic configured for the planner.
 
 Nothing else. The pages load no fonts, scripts or images from other hosts, and there is no
 telemetry. Links to Google Maps (a stop's address, the whole route) are plain links: they send
@@ -253,6 +266,8 @@ touching code. The machine settings below go in `.env`.
 | `SAT_FORECAST` | `nws` or `off` |
 | `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
 | `SAT_DAILY_NTFY_URL`, `SAT_DAILY_NTFY_TOKEN` | Separate topic and optional bearer token for daily reflections |
+| `SAT_REMINDER_NTFY_URL_<id>`, `SAT_REMINDER_NTFY_TOKEN_<id>` | Optional separate reminder delivery by planner account number |
+| `SAT_BUDGET_FILE` | Path to a read-only JSON summary from the external budget service |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
 | `SAT_NOMINATIM_URL`, `SAT_VALHALLA_URL` | Where towns are found and drive times worked out. Empty switches one off |
 | `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |
@@ -263,6 +278,7 @@ The full list with comments is in [.env.example](.env.example).
 
 | Doc | What it answers |
 |---|---|
+| [docs/FAMILY.md](docs/FAMILY.md) | How do I use the family planner and configure alerts, optional AI and budgets? |
 | [docs/SEED.md](docs/SEED.md) | How do I describe my towns, ideas, memberships and equipment? |
 | [deploy/stack/README.md](deploy/stack/README.md) | How do I run it behind Tailscale with sign-in by identity? |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why is it built this way? |

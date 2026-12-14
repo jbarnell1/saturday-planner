@@ -1,13 +1,11 @@
 {% extends "base.html" %}
+{% import "_family.html" as f %}
 {% block title %}My routines · Saturday Planner{% endblock %}
 {% block body_class %}today routines{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}">{% endblock %}
 {% block content %}
-<div class="welcome">
-  <a class="mini" href="{{ base }}/today">← Today</a>
-  <h1>My routines</h1>
-  <p>Plan the work and the time you want to keep free.</p>
-</div>
+{{ f.heading('My routines', 'Plan the work and the time you want to keep free.', 'chores') }}
+<nav class="inline-actions shortcuts"><a class="mini" href="#editor">+ New routine</a><a class="mini" href="#inventory">Inventory</a><a class="mini" href="#weekends">Saturdays</a><a class="mini" href="{{ base }}/review">Review →</a></nav>
 <div class="day-grid">
   <div>
     <section class="card week">
@@ -68,8 +66,7 @@
         </select><small>Monthly follows the first, second, third or fourth weekday of the chosen date. A fifth means the last.</small></label>
         <label>Estimated minutes per occurrence<input name="minutes" type="number" min="0" max="1440" value="{{ selected.minutes if selected else 0 }}" required><small>Use zero to leave this out of the workload estimate.</small></label>
         <label class="tick"><input type="checkbox" name="mine" value="true" {% if not selected or selected.mine %}checked{% endif %}>I own this. Show it on Today.</label>
-        <label class="tick"><input type="checkbox" name="alert" value="true" {% if selected and selected.alert %}checked{% endif %}>Send a generic reminder at this time</label>
-        <p class="fine">Anyone on the daily ntfy topic and all planners can see the alert time. The message just asks you to open Today. Available for your own routines from 6 AM to 9:59 PM.{% if not push %} Delivery is off until the daily topic and scheduler are configured.{% endif %}</p>
+        {{ f.alert_option(selected and selected.alert, reminder_push, own_topic, paused) }}
         <button class="btn">{{ 'Save changes' if selected else 'Add routine' }}</button>
       </form>
       {% if selected %}
@@ -79,8 +76,11 @@
       </form>
       {% endif %}
     </section>
-    <section class="card">
-      <h2>All routines</h2>
+    <section class="card" id="inventory">
+      <h2>Household inventory</h2>
+      <p class="fine">Start with eight unclaimed routines across daily, weekly, monthly and yearly work. Edit the date, effort and ownership of each. Existing titles stay unchanged.</p>
+      <form method="post" action="{{ base }}/today/inventory"><button class="mini">+ Add starter routines</button></form>
+      <h3>All routines</h3>
       {% for r in rows %}
       <a class="routine-link" href="{{ base }}/today/routines?edit={{ r.id }}#editor">
         <strong>{{ r.title }}</strong>

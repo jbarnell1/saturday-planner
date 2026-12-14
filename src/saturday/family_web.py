@@ -1,0 +1,265 @@
+"""Private pages and owner-scoped form actions for the everyday planner."""
+
+from datetime import date, timedelta
+
+from fastapi import Form, HTTPException, Request
+
+from . import daily, family, routines
+
+
+def register(app, need, page, back):
+    planner = app.state.planner
+    db = planner.db
+    settings = app.state.settings
+
+    def personal(request, name, user, **kwargs):
+        return page(
+            request,
+            name,
+            user,
+            tz=settings.tz_name,
+            push=bool(settings.daily_ntfy_url and settings.scheduler),
+            topics=family.TOPICS,
+            kinds=family.KINDS,
+            **kwargs,
+        )
+
+    def entry_for(owner, item):
+        entry = db.entry(owner, item)
+        if not entry:
+            raise HTTPException(404, "This note is no longer available.")
+        return entry
+
+    @app.get("/notebook")
+    def notebook(request: Request, edit: int = 0, topic: str = "", view: str = "all"):
+        user = need(request, planner_only=True)
+        selected = entry_for(user["id"], edit) if edit else None
+        return notebook_page(request, user, selected, topic, view)
+
+    def notebook_page(request, user, selected, topic="Remember", view="all", error=""):
+        entries = db.notebook(user["id"])
+        if view == "pinned":
+            entries = [n for n in entries if n["pinned"]]
+        if view == "reminders":
+            entries = sorted((n for n in entries if n["remind"] and not n["checked"]), key=lambda n: n["remind"])
+        return personal(
+            request,
+            "notebook.html",
+            user,
+            entries=entries,
+            selected=selected,
+            view=view,
+            topic=topic if topic in family.TOPICS else "Remember",
+            query="",
+            error=error,
+        )
+
+    @app.post("/notebook/search")
+    def search(request: Request, query: str = Form("")):
+        user = need(request, planner_only=True)
+        needle = query.strip().casefold()
+        entries = [
+            n for n in db.notebook(user["id"]) if needle in " ".join([n["person"], n["topic"], n["body"]]).casefold()
+        ]
+        return personal(
+            request, "notebook.html", user, entries=entries, selected=None, view="all", query=query, topic="Remember"
+        )
+
+    @app.post("/notebook/save")
+    def save_note(
+        request: Request,
+        item: int = Form(0),
+        person: str = Form(""),
+        topic: str = Form("Remember"),
+        body: str = Form(""),
+        pinned: bool = Form(False),
+        day: str = Form(""),
+        at: str = Form("09:00"),
+        alert: bool = Form(False),
+    ):
+        user = need(request, planner_only=True)
+        try:
+            row = family.note(planner.now(), person, topic, body, pinned, day, at, alert)
+        except ValueError as exc:
+            draft = dict(id=item, person=person, topic=topic, body=body, pinned=pinned,
+                         remind=f"{day}T{at}" if day else None, alert=alert)
+            return notebook_page(request, user, draft, error=str(exc))
+        saved = db.save_entry(user["id"], item, row)
+        if not saved:
+            raise HTTPException(404, "Note unavailable.")
+        return back(request, f"/notebook#entry-{saved}", message="Note saved.")
+
+    @app.post("/notebook/{item}/action")
+    def note_action(request: Request, item: int, action: str = Form(...), home: bool = Form(False)):
+        user = need(request, planner_only=True)
+        entry = entry_for(user["id"], item)
+        if action not in ("done", "undo", "snooze", "pin", "delete"):
+            raise HTTPException(400, "Choose a note action.")
+        tomorrow = planner.today() + timedelta(days=1)
+        at = entry["remind"][11:] if entry["remind"] else "09:00"
+        db.entry_action(user["id"], item, action, f"{tomorrow}T{at}")
+        return back(request, "/today#follow" if home else "/notebook")
+
+    @app.get("/time")
+    def family_time(request: Request, edit: int = 0, note: int = 0, kind: str = "Date", day: str = ""):
+        user = need(request, planner_only=True)
+        owner = user["id"]
+        selected = db.block(owner, edit) if edit else None
+        if edit and not selected:
+            raise HTTPException(404, "Time unavailable.")
+        source = entry_for(owner, note) if note else None
+        return time_page(request, user, selected, source, kind, day)
+
+    def time_page(request, user, selected, source=None, kind="Date", day="", error=""):
+        today = planner.today()
+        rows = db.family_time(user["id"], date.min, date.max)
+        upcoming = family.conflicts(db, [r for r in rows if r["day"] >= today.isoformat() and not r["finished"]])
+        recent = [r for r in reversed(rows) if r["day"] < today.isoformat() or r["finished"]]
+        return personal(
+            request,
+            "time.html",
+            user,
+            selected=selected,
+            upcoming=upcoming,
+            recent=recent,
+            error=error,
+            source=source,
+            chosen=kind if kind in family.KINDS else "Date",
+            start_day=day or today.isoformat(),
+            coverage=family.COVERAGE,
+            repeats=family.REPEATS,
+            saturday=planner.this_saturday(),
+            gift=family.budget(settings.budget_file, planner.now(), "gifts", today),
+        )
+
+    @app.post("/time/save")
+    def save_time(
+        request: Request,
+        item: int = Form(0),
+        kind: str = Form(...),
+        title: str = Form(...),
+        day: str = Form(...),
+        at: str = Form(...),
+        until: str = Form(...),
+        detail: str = Form(""),
+        coverage: str = Form("Not needed"),
+        helper: str = Form(""),
+        alternate: str = Form(""),
+        alert: bool = Form(False),
+        repeat: str = Form("once"),
+    ):
+        user = need(request, planner_only=True)
+        owner = user["id"]
+        if item and not db.block(owner, item):
+            raise HTTPException(404, "Time unavailable.")
+        draft = dict(kind=kind, title=title, day=day, at=at, until=until, detail=detail,
+                     coverage=coverage, helper=helper, alternate=alternate, alert=alert,
+                     repeat="once" if item else repeat)
+        try:
+            rows = family.blocks(**draft)
+            if family.valid_day(day) < planner.today():
+                raise ValueError("Pick today or a later date.")
+            if not db.book_time(owner, item, rows):
+                raise ValueError("Two times overlap. No changes saved. Pick another time.")
+        except ValueError as exc:
+            return time_page(request, user, dict(draft, id=item), error=str(exc))
+        return back(request, "/time", message="Time saved. No invitations were sent.")
+
+    @app.post("/time/{item}/action")
+    def time_action(request: Request, item: int, action: str = Form(...)):
+        user = need(request, planner_only=True)
+        row = db.block(user["id"], item)
+        if not row or action not in ("confirm", "done", "undo", "delete"):
+            raise HTTPException(404, "Time unavailable.")
+        if action == "done" and row["day"] > planner.today().isoformat():
+            raise HTTPException(400, "Wait until the day to mark this complete.")
+        db.time_action(user["id"], item, action)
+        return back(request, "/time")
+
+    @app.get("/reflect")
+    def reflect(request: Request):
+        user = need(request, planner_only=True)
+        today = planner.today()
+        prayers = [n for n in db.notebook(user["id"]) if n["topic"] == "Prayer"]
+        return personal(
+            request,
+            "reflect.html",
+            user,
+            slots=daily.SLOTS,
+            current=daily.current_slot(planner.now()),
+            readings=[(s, daily.reading(today, s)) for s in daily.SLOTS],
+            practice=daily.PRACTICE,
+            rooms=daily.PRAYERS,
+            room=today.weekday(),
+            prayers=prayers,
+            schedule=daily.schedule(db),
+            scheduler=settings.scheduler,
+        )
+
+    @app.get("/review")
+    def review(request: Request):
+        user = need(request, planner_only=True)
+        owner = user["id"]
+        today = planner.today()
+        this_week = db.family_time(owner, today, today + timedelta(days=6))
+        rows = db.routines(owner)
+        recent = db.notebook(owner)
+        return personal(
+            request,
+            "review.html",
+            user,
+            upcoming=this_week,
+            needs=[r for r in this_week if r["coverage"] == "Needed" and not r["finished"]],
+            unclaimed=[r for r in rows if not r["mine"]],
+            agenda=routines.agenda(rows, today),
+            minutes=db.completed_effort(owner, today - timedelta(days=6), today),
+            follow=family.reminders(recent, today),
+            last=max((n for n in recent if n["topic"] == "Weekly review"),
+                     key=lambda n: (n["saved"], n["id"]), default=None),
+            reviews=planner.needs_wrap_up(),
+        )
+
+    @app.post("/today/inventory")
+    def add_inventory(request: Request):
+        user = need(request, planner_only=True)
+        count = db.import_routines(user["id"], family.inventory(planner.today()))
+        return back(request, "/today/routines#inventory", message=f"Added {count} unclaimed routines.")
+
+    @app.post("/today/pack")
+    def pack(request: Request, plan_id: int = Form(...), index: int = Form(...), done: bool = Form(...)):
+        user = need(request, planner_only=True)
+        current = family.departure(db, user["id"], planner.current(planner.this_saturday()))
+        if not current or plan_id != current["plan_id"] or not 0 <= index < len(current["steps"]):
+            return back(request, "/today", error="This plan has changed. Check the new departure details.")
+        db.pack(user["id"], plan_id, current["steps"][index]["label"], done)
+        return back(request, "/today#leave")
+
+    @app.post("/today/suggest")
+    def suggest(
+        request: Request,
+        gesture: str = Form(...),
+        audience: str = Form(...),
+        moment: str = Form(...),
+        use_ai: bool = Form(False),
+        note: int = Form(0),
+    ):
+        user = need(request, planner_only=True)
+        source = entry_for(user["id"], note) if note else None
+        try:
+            choices = family.suggestions(gesture, audience, moment, planner.today())
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        index, by = 0, "Selected locally"
+        if use_ai:
+            index, by = app.state.claude.choose_gesture([detail for _, detail in choices], moment)
+        return personal(
+            request,
+            "suggest.html",
+            user,
+            choice=choices[index],
+            by=by,
+            source=source,
+            gesture=gesture,
+            audience=audience,
+            moment=moment,
+        )

@@ -74,8 +74,11 @@ class Jobs:
     def daily_prompt(self, day: date, slot: daily.Slot) -> str:
         verse = daily.reading(day, slot)
         title, detail = daily.suggestion(day, slot)
-        self.notifier.send("daily", f"{slot.name} reflection",
-                           f"{verse.text} ({verse.reference}, WEB)\n\n{title}. {detail}",
+        body = f"{verse.reference} (WEB)"
+        if self.db.meta("reference_only") != "yes":
+            body = (f"{verse.text} ({verse.reference}, WEB)\n\n{daily.PRACTICE[verse.reference]}"
+                    f"\n\n{title}. {detail}")
+        self.notifier.send("daily", f"{slot.name} reflection", body,
                            path="/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
         return verse.reference
 
@@ -322,12 +325,19 @@ class Scheduler:
         now = now or planner.now()
         rules = planner.rules()
         out = []
-        if self.jobs.notifier.settings.daily_ntfy_url:
-            for at in routines.due_alerts(self.jobs.db, now):
-                key = f"{now.date()}T{at}"
+        settings = self.jobs.notifier.settings
+        paused = self.jobs.db.meta("pause_daily") == now.date().isoformat()
+        if not paused and (settings.daily_ntfy_url or settings.reminder_topics):
+            if settings.reminder_topics:
+                slots = sorted(f"{at}/{owner}" for owner, at in routines.due_by_owner(self.jobs.db, now)
+                               if owner in settings.reminder_topics)
+            else:
+                slots = routines.due_alerts(self.jobs.db, now)
+            for slot in slots:
+                key = f"{now.date()}T{slot}"
                 if not self.jobs.db.job_ran("routine", key):
                     out.append(("routine", key))
-        daily_slot = daily.due(self.jobs.db, now)
+        daily_slot = None if paused else daily.due(self.jobs.db, now)
         if daily_slot:
             name = f"daily_{daily_slot.name.lower()}"
             key = now.date().isoformat()
@@ -350,8 +360,9 @@ class Scheduler:
                 self.jobs.db.record_job(job, slot, "running")
                 try:
                     if job == "routine":
+                        owner = int(slot.partition("/")[2] or 0)
                         self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
-                                                path="/today", dedupe=f"routine:{slot}", tags="clock3")
+                                                path="/today", dedupe=f"routine:{slot}", tags="clock3", owner=owner)
                         detail = "Routine reminder"
                     elif job.startswith("daily_"):
                         period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")

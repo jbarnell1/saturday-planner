@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}Weekly review · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+{{ f.heading('Weekly review', 'A few minutes to look back and choose what to change.', 'review') }}
+<div class="columns">
+  <div>
+    <section class="card tinted">
+      <p class="eyebrow">Listen first</p>
+      <h2>What felt heavy this week?</h2>
+      <p>Ask when it’s a good time to talk. Reflect what you heard before offering a solution. Name one thing you’ll take care of.</p>
+      {% if last %}<details class="sub-card"><summary>Previous check-in · {{ last.saved|day('short') }}</summary><p class="preserve">{{ last.body }}</p></details>{% endif %}
+      <form class="stack" method="post" action="{{ base }}/notebook/save">
+        <input type="hidden" name="topic" value="Weekly review">
+        <label>What I heard and what I’ll do<textarea required rows="4" name="body" maxlength="2000"></textarea></label>
+        <label>Follow up on<input type="date" name="day" min="{{ today }}"></label>
+        <button class="btn">Save to notebook</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Keep these promises</h2>
+      {% for n in follow %}{{ f.note_card(n, base, topics, true, today) }}
+      {% else %}<p>No notebook reminders waiting.</p>{% endfor %}
+      <a class="mini" href="{{ base }}/notebook?topic=Promise#write">+ Remember a promise</a>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <p class="eyebrow">Household work</p>
+      <h2>{{ minutes }} min checked off</h2>
+      <p class="fine">Last seven days, based on your estimates for completed routines. Unestimated work is excluded.</p>
+      {% if agenda.total %}
+        <h3>Next seven days</h3>
+        <p>You plan to cover {{ agenda.mine }} of {{ agenda.total }} estimated minutes.</p>
+      {% endif %}
+      <p>What had to be noticed, planned or picked up before the cleaning could begin?</p>
+      {% for r in unclaimed %}<a class="memory-link" href="{{ base }}/today/routines?edit={{ r.id }}#editor">{{ r.title }} · Unclaimed</a>{% endfor %}
+      <a class="mini" href="{{ base }}/today/routines#inventory">Review the workload →</a>
+    </section>
+    <section class="card">
+      <h2>Time worth protecting</h2>
+      <p>Check for time together, time alone and time with each child.</p>
+      {% if needs %}<p class="notice warn">{{ needs|length }} awaiting childcare</p>{% endif %}
+      {% for b in upcoming %}{{ f.block_card(b, base, today, kinds, true) }}{% endfor %}
+      <a class="mini" href="{{ base }}/time#book">Plan time →</a>
+    </section>
+    {% for p in reviews %}<a class="row-link" href="{{ base }}/wrapup/{{ p.id }}">Wrap up {{ p.date|day('short') }} →</a>{% endfor %}
+  </div>
+</div>
+{% endblock %}

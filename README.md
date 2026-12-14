@@ -45,6 +45,10 @@ is unavailable the rules engine plans alone.
 
 ## Features
 
+- **Today** gives each planner a personal list, daily chores, dated reminders and 40 ideas
+  for showing care. Pick your partner or your kids, then choose a compliment, gift, time
+  together, kindness or affection. Everything works without an AI key or a purchase.
+
 - **Options by Wednesday, without anyone remembering to start it.** One nap-safe plan and one
   nap-stretch plan, each timed to the minute and priced for the whole family.
 - **House rules that hold.** Budget, outing window, nap-stretch days and out-of-town Saturdays
@@ -82,6 +86,34 @@ is unavailable the rules engine plans alone.
   &nbsp;
   <img src="docs/screenshots/phone-surprise.png" width="30%" alt="Surprise me: one idea for tonight with leave time, home time and cost">
 </p>
+
+## Everyday use
+
+Open **Today** as a planner. The installed app and local planner sign-in open it first.
+The Saturday tab and `/` still open the shared itinerary, including for household accounts.
+Find Learned under Ideas.
+
+- Try **For my partner → Gifts → Another idea**, or **For my kids → Compliments**.
+  Save an idea to your own list or act on it without logging anything. A new suggestion and
+  reading appear when you open Today in the morning, afternoon or evening.
+- Use **Add to my list** for a dated reminder or a repeating chore. A missed day leaves a
+  single open item. Use the three dots to put a suggestion in your own words, change
+  the date or remove it. Undo is available on the completion date. Items live in SQLite under
+  your account. They stay out of Claude, pushes, the shared page and the offline cache.
+  As with any data here, anyone with database access can read it. Use real sign-in for
+  personal lists. Demo mode lets anyone switch accounts.
+- **Daily reflections** is off by default. Choose up to three times in the server's
+  configured time zone. All planners share those settings and the notification log.
+  The scheduler must be running. Set `SAT_DAILY_NTFY_URL` to a separate topic for phone
+  delivery, plus `SAT_DAILY_NTFY_TOKEN` if needed and `SAT_PUBLIC_URL` for the tap target.
+  A push contains a local suggestion and a verse. Everyone on that topic can read it.
+  Missed slots expire after 30 minutes or at the next period, whichever comes first.
+  The app records a failed push in its notification log without retrying.
+- The seven readings come from the [World English Bible, Protestant Edition](https://ebible.org/engwebp/).
+  Only tapping the reference visits the chapter online. The budget shown is the existing
+  outing budget. No bank or payment service is connected.
+
+[Phone preview](docs/screenshots/phone-today.png) · [Desktop preview](docs/screenshots/desktop-today.png)
 
 ## Quick start
 
@@ -156,7 +188,8 @@ evening or a full day.
   used for planning and never saved. A setting turns it off.
 - **Web search through the Claude API**, for the admission price of ideas that have none (a
   setting, on by default when there is a key): the place's name and town.
-- **Your ntfy server**, only if you set `SAT_NTFY_URL`.
+- **Your ntfy server**, only for the topics you configure. Outing nudges use `SAT_NTFY_URL`.
+  Optional daily reflections use `SAT_DAILY_NTFY_URL`.
 
 Nothing else. The pages load no fonts, scripts or images from other hosts, and there is no
 telemetry. Links to Google Maps (a stop's address, the whole route) are plain links: they send
@@ -176,6 +209,7 @@ touching code. The machine settings below go in `.env`.
 | `SAT_SEED_FILE` | A seed file loaded into an empty database |
 | `SAT_FORECAST` | `nws` or `off` |
 | `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
+| `SAT_DAILY_NTFY_URL`, `SAT_DAILY_NTFY_TOKEN` | Separate topic and optional bearer token for daily reflections |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |
 | `SAT_NOMINATIM_URL`, `SAT_VALHALLA_URL` | Where towns are found and drive times worked out. Empty switches one off |
 | `SAT_BASE_PATH` | The path a reverse proxy serves the app under, if it has no hostname of its own |

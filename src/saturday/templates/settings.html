@@ -223,6 +223,7 @@
 
 <section class="card" id="jobs">
   <h2>What runs by itself</h2>
+  <a class="row-link" href="{{ base }}/today#prompts">Daily reflections and ntfy</a>
   <p class="fine">{{ "Nudges are pushed through ntfy." if ntfy else "No push service is set (SAT_NTFY_URL), so nudges stay in the app." }}</p>
   <ul class="list">
     {% for job, spec in schedule.items() %}

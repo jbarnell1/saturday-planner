@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS users (
   identity TEXT UNIQUE, password_hash TEXT, created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS daily_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('Chore', 'Reminder', 'Family')),
+  starts TEXT NOT NULL, daily INTEGER NOT NULL DEFAULT 0, done_on TEXT
+);
+CREATE INDEX IF NOT EXISTS daily_owner ON daily_items(owner, starts);
+
 CREATE TABLE IF NOT EXISTS towns (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, region TEXT NOT NULL,
   drive INTEGER, lat REAL, lon REAL
@@ -322,6 +329,32 @@ class DB:
             return found["id"]
         return self.insert("users", name=name, role=role, identity=identity,
                            password_hash=password_hash, created_at=now())
+
+    # --- Today. Kept separate from learned notes and planner conversations. ---------------------
+
+    def daily_items(self, owner: int, day: date) -> list[dict]:
+        return self.all("SELECT * FROM daily_items WHERE owner = ? AND (daily OR done_on IS NULL OR done_on = ?) "
+                        "ORDER BY starts, id", [owner, day.isoformat()])
+
+    def add_daily_item(self, owner: int, title: str, kind: str, starts: date, daily: bool = False) -> int:
+        return self.insert("daily_items", owner=owner, title=title, kind=kind, starts=starts.isoformat(),
+                           daily=int(daily))
+
+    def revise_daily_item(self, owner: int, item: int, day: date, title: str, starts: date) -> int:
+        return self.run("UPDATE daily_items SET title = ?, starts = ? WHERE owner = ? AND id = ? "
+                        "AND (done_on IS NULL OR (daily AND done_on < ?))", [title, starts, owner, item, day])
+
+    def change_daily_item(self, owner: int, item: int, day: date, action: str) -> int:
+        key = [owner, item]
+        if action == "remove":
+            return self.run("DELETE FROM daily_items WHERE owner = ? AND id = ?", key)
+        if action == "undo":
+            return self.run("UPDATE daily_items SET done_on = NULL WHERE owner = ? AND id = ? AND done_on = ?",
+                            [*key, day.isoformat()])
+        if action == "done":
+            return self.run("UPDATE daily_items SET done_on = ? WHERE owner = ? AND id = ? AND starts <= ? "
+                            "AND (daily OR done_on IS NULL)", [day.isoformat(), *key, day.isoformat()])
+        return 0
 
     # --- towns --------------------------------------------------------------------------------
 

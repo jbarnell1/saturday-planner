@@ -16,6 +16,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin || !url.pathname.startsWith(BASE + "/")) return;
   const isHome = url.pathname === BASE + "/";
+  // A launch without a connection can still show the household itinerary. Never cache Today.
+  if (url.pathname === BASE + "/today" && request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => caches.match(BASE + "/")));
+    return;
+  }
   const isStatic = url.pathname.startsWith(BASE + "/static/");
   if (!isHome && !isStatic) return;
   event.respondWith(

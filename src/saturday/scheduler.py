@@ -18,7 +18,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
-from . import engine
+from . import daily, engine
 from .claude import Claude
 from .notify import Notifier
 from .places import PlacesError, is_activity
@@ -70,6 +70,14 @@ class Jobs:
 
     def run(self, job: str) -> str:
         return getattr(self, job)()
+
+    def daily_prompt(self, day: date, slot: daily.Slot) -> str:
+        verse = daily.reading(day, slot)
+        title, detail = daily.suggestion(day, slot)
+        self.notifier.send("daily", f"{slot.name} reflection",
+                           f"{verse.text} ({verse.reference}, WEB)\n\n{title}. {detail}",
+                           path="/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
+        return verse.reference
 
     # --- the jobs -----------------------------------------------------------------------------
 
@@ -314,6 +322,12 @@ class Scheduler:
         now = now or planner.now()
         rules = planner.rules()
         out = []
+        daily_slot = daily.due(self.jobs.db, now)
+        if daily_slot:
+            name = f"daily_{daily_slot.name.lower()}"
+            key = now.date().isoformat()
+            if not self.jobs.db.job_ran(name, key):
+                out.append((name, key))
         for job, (setting, grace_hours) in SCHEDULE.items():
             slot = latest_slot(rules.get(setting), now)
             if now - slot > timedelta(hours=grace_hours):
@@ -330,7 +344,11 @@ class Scheduler:
                 # Record first, so a crash or a slow job cannot start the same slot twice.
                 self.jobs.db.record_job(job, slot, "running")
                 try:
-                    detail = self.jobs.run(job)
+                    if job.startswith("daily_"):
+                        period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")
+                        detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
+                    else:
+                        detail = self.jobs.run(job)
                     self.jobs.db.record_job(job, slot, "ok", detail)
                 except Exception as exc:
                     log.exception("job %s failed", job)

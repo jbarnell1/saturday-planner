@@ -107,6 +107,9 @@ p { margin: 0 0 10px; }
 .tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tabs a[aria-current] { color: var(--green); font-weight: 600; }
 .tabs a[aria-current] svg { stroke-width: 2.1; }
+.tabs a[aria-current] { background: var(--green-wash); }
+.bell { min-width: 44px; min-height: 44px; background: radial-gradient(circle, var(--sun) 46%, transparent 48%); }
+.switch summary { min-width: 44px; min-height: 44px; }
 
 /* --- text helpers ------------------------------------------------------------------------ */
 

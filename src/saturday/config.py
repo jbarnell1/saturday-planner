@@ -61,6 +61,8 @@ class Settings:
     # Nudges through ntfy. Empty URL keeps them in the app only.
     ntfy_url: str = ""
     ntfy_token: str = ""
+    daily_ntfy_url: str = ""
+    daily_ntfy_token: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     valhalla_url: str = "https://valhalla1.openstreetmap.de"
@@ -111,6 +113,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
         contact=get("CONTACT"),
         ntfy_url=get("NTFY_URL").rstrip("/"),
         ntfy_token=get("NTFY_TOKEN"),
+        daily_ntfy_url=get("DAILY_NTFY_URL").rstrip("/"),
+        daily_ntfy_token=get("DAILY_NTFY_TOKEN"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
         valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),

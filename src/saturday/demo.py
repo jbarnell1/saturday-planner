@@ -51,7 +51,7 @@ THIS_WEEK = [
 
 def demo_settings(settings: Settings, data_dir: Path) -> Settings:
     return dataclasses.replace(settings, data_dir=data_dir, auth="none", forecast="demo", demo=True,
-                               scheduler=False, api_key="", ntfy_url="", seed_file=str(SEED))
+                               scheduler=False, api_key="", ntfy_url="", daily_ntfy_url="", seed_file=str(SEED))
 
 
 class DemoClock:
@@ -148,4 +148,10 @@ def build(db: DB, settings: Settings) -> DemoClock:
               title="Options ready for Saturday May 15", body="Two options. Decide by Thursday evening.",
               url="/plan", dedupe=f"options:{saturday}")
     clock.now = datetime(*DEMO_NOW, tzinfo=settings.tz)
+    today = clock.now.date()
+    owner = planner_user["id"]
+    db.add_daily_item(owner, "Unload the dishwasher", "Chore", today, daily=True)
+    db.add_daily_item(owner, "Ask how the presentation went", "Reminder", today)
+    db.add_daily_item(owner, "Read together before bed", "Family", today, daily=True)
+    db.add_daily_item(owner, "Return the library books", "Reminder", today + timedelta(days=2))
     return clock

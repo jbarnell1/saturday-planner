@@ -37,14 +37,17 @@ class Notifier:
         row = self.db.add_notification(kind, title, body, url or path, dedupe)
         if row is None:
             return False
-        if self.settings.ntfy_url:
+        topic, token = self.settings.ntfy_url, self.settings.ntfy_token
+        if kind == "daily":
+            topic, token = self.settings.daily_ntfy_url, self.settings.daily_ntfy_token
+        if topic:
             headers = {"Title": title.encode("ascii", "replace").decode(), "Tags": tags}
             if url:
                 headers["Click"] = url
-            if self.settings.ntfy_token:
-                headers["Authorization"] = f"Bearer {self.settings.ntfy_token}"
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
             try:
-                self._post(self.settings.ntfy_url, body.encode("utf-8"), headers)
+                self._post(topic, body.encode("utf-8"), headers)
                 self.db.update("notifications", row, sent=1)
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 log.warning("ntfy push failed: %s", exc)

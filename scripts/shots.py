@@ -35,6 +35,11 @@ with sync_playwright() as pw:
     phone = context(PHONE, True).new_page()
     desktop = context(DESKTOP, False).new_page()
 
+    phone.goto(f"{base}/today", wait_until="networkidle")
+    shot(phone, "phone-today.png")
+    desktop.goto(f"{base}/today", wait_until="networkidle")
+    shot(desktop, "desktop-today.png")
+
     phone.goto(f"{base}/plan", wait_until="networkidle")
     shot(phone, "phone-plan.png")
     shot(phone, "phone-option.png",

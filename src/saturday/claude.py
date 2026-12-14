@@ -589,6 +589,23 @@ class Claude:
             self._client = anthropic.Anthropic(api_key=self.settings.api_key, max_retries=2, timeout=420.0)
         return self._client
 
+    def choose_gesture(self, choices: list[str], mood: str) -> tuple[int, str]:
+        """One explicit request. Only editor-written choices and a fixed context label go out."""
+        try:
+            result = self._create(
+                "gesture", self.planner.rules().model_surprise, max_tokens=32, timeout=10,
+                system="Pick the best idea for the moment. Reply with only the zero-based index as an integer.",
+                messages=[{"role": "user", "content": json.dumps({"moment": mood, "ideas": choices})}],
+            )
+            index = int(result.content[0].text.strip())
+            if 0 <= index < len(choices):
+                return index, "Selected by Claude"
+        except Unavailable as exc:
+            return 0, f"Local suggestion. Claude was not used: {exc}"
+        except (AttributeError, IndexError, ValueError, TypeError):
+            pass
+        return 0, "Local suggestion. Claude did not return a valid choice."
+
     # one request
 
     def _create(self, job: str, model: str, *, system: Any, messages: list, tools: list | None = None,

@@ -31,21 +31,26 @@ class Notifier:
         self._post = post or _http_post
 
     def send(self, kind: str, title: str, body: str = "", *, path: str = "", dedupe: str | None = None,
-             tags: str = "calendar") -> bool:
+             tags: str = "calendar", owner: int = 0) -> bool:
         """Raise a nudge once. Returns False when this exact one (same dedupe key) already went out."""
         url = f"{self.settings.public_url}{path}" if self.settings.public_url else ""
         row = self.db.add_notification(kind, title, body, url or path, dedupe)
         if row is None:
             return False
-        if self.settings.ntfy_url:
+        topic, token = self.settings.ntfy_url, self.settings.ntfy_token
+        if kind == "routine":
+            topic, token = self.settings.reminder_topic(owner)
+        elif kind == "daily":
+            topic, token = self.settings.daily_ntfy_url, self.settings.daily_ntfy_token
+        if topic:
             headers = {"Title": title.encode("ascii", "replace").decode(), "Tags": tags}
             if url:
                 headers["Click"] = url
-            if self.settings.ntfy_token:
-                headers["Authorization"] = f"Bearer {self.settings.ntfy_token}"
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
             try:
-                self._post(self.settings.ntfy_url, body.encode("utf-8"), headers)
+                self._post(topic, body.encode("utf-8"), headers)
                 self.db.update("notifications", row, sent=1)
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                log.warning("ntfy push failed: %s", exc)
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+                log.warning("ntfy push failed (%s)", type(exc).__name__)
         return True

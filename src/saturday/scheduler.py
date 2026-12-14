@@ -18,7 +18,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
-from . import engine
+from . import daily, engine, routines
 from .claude import Claude
 from .notify import Notifier
 from .places import PlacesError, is_activity
@@ -70,6 +70,17 @@ class Jobs:
 
     def run(self, job: str) -> str:
         return getattr(self, job)()
+
+    def daily_prompt(self, day: date, slot: daily.Slot) -> str:
+        verse = daily.reading(day, slot)
+        title, detail = daily.suggestion(day, slot)
+        body = f"{verse.reference} (WEB)"
+        if self.db.meta("reference_only") != "yes":
+            body = (f"{verse.text} ({verse.reference}, WEB)\n\n{daily.PRACTICE[verse.reference]}"
+                    f"\n\n{title}. {detail}")
+        self.notifier.send("daily", f"{slot.name} reflection", body,
+                           path="/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
+        return verse.reference
 
     # --- the jobs -----------------------------------------------------------------------------
 
@@ -314,6 +325,24 @@ class Scheduler:
         now = now or planner.now()
         rules = planner.rules()
         out = []
+        settings = self.jobs.notifier.settings
+        paused = self.jobs.db.meta("pause_daily") == now.date().isoformat()
+        if not paused and (settings.daily_ntfy_url or settings.reminder_topics):
+            if settings.reminder_topics:
+                slots = sorted(f"{at}/{owner}" for owner, at in routines.due_by_owner(self.jobs.db, now)
+                               if owner in settings.reminder_topics)
+            else:
+                slots = routines.due_alerts(self.jobs.db, now)
+            for slot in slots:
+                key = f"{now.date()}T{slot}"
+                if not self.jobs.db.job_ran("routine", key):
+                    out.append(("routine", key))
+        daily_slot = None if paused else daily.due(self.jobs.db, now)
+        if daily_slot:
+            name = f"daily_{daily_slot.name.lower()}"
+            key = now.date().isoformat()
+            if not self.jobs.db.job_ran(name, key):
+                out.append((name, key))
         for job, (setting, grace_hours) in SCHEDULE.items():
             slot = latest_slot(rules.get(setting), now)
             if now - slot > timedelta(hours=grace_hours):
@@ -330,7 +359,16 @@ class Scheduler:
                 # Record first, so a crash or a slow job cannot start the same slot twice.
                 self.jobs.db.record_job(job, slot, "running")
                 try:
-                    detail = self.jobs.run(job)
+                    if job == "routine":
+                        owner = int(slot.partition("/")[2] or 0)
+                        self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
+                                                path="/today", dedupe=f"routine:{slot}", tags="clock3", owner=owner)
+                        detail = "Routine reminder"
+                    elif job.startswith("daily_"):
+                        period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")
+                        detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
+                    else:
+                        detail = self.jobs.run(job)
                     self.jobs.db.record_job(job, slot, "ok", detail)
                 except Exception as exc:
                     log.exception("job %s failed", job)

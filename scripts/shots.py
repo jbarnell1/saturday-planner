@@ -35,6 +35,12 @@ with sync_playwright() as pw:
     phone = context(PHONE, True).new_page()
     desktop = context(DESKTOP, False).new_page()
 
+    for path in ("today", "today/routines", "notebook", "time", "reflect", "review"):
+        phone.goto(f"{base}/{path}", wait_until="networkidle")
+        shot(phone, "phone-" + path.split("/")[-1] + ".png")
+    desktop.goto(f"{base}/today", wait_until="networkidle")
+    shot(desktop, "desktop-today.png")
+
     phone.goto(f"{base}/plan", wait_until="networkidle")
     shot(phone, "phone-plan.png")
     shot(phone, "phone-option.png",

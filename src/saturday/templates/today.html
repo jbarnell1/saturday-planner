@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% import "_family.html" as f %}
+{% block title %}Today · Saturday Planner{% endblock %}
+{% block body_class %}today{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}">{% endblock %}
+{% macro row(item, future=false) %}
+{% set done = item.done_on == today.isoformat() %}
+{% set url = base ~ "/today/items/" ~ item.id %}
+<div class="task{% if done %} finished{% endif %}">
+  {% if not future %}
+  <form method="post" action="{{ url }}">
+    <input type="hidden" name="day" value="{{ today.isoformat() }}">
+    <button class="complete" name="action" value="{{ 'undo' if done else 'done' }}" aria-label="{{ 'Undo' if done else 'Complete' }} {{ item.title }}">
+      <span>{% if done %}✓{% endif %}</span>
+    </button>
+  </form>
+  {% endif %}
+  <div>
+    <span>{{ item.title }}</span>
+    <small>{{ item.kind }}{% if item.daily %} · Daily{% endif %}{% if future %} · {{ item.starts|day("short") }}{% elif not item.daily and item.starts < today.isoformat() and not done %} · From {{ item.starts|day("short") }}{% endif %}</small>
+  </div>
+  <details>
+    <summary aria-label="Manage {{ item.title }}">•••</summary>
+    <form method="post" action="{{ url }}" class="stack">
+      <input type="hidden" name="day" value="{{ today.isoformat() }}">
+      {% if not done %}
+      <label>In my own words<textarea name="title" required maxlength="180" rows="3">{{ item.title }}</textarea></label>
+      <label>{{ 'Repeat daily from' if item.daily else 'Remind me on' }}
+        <input type="date" name="starts" required min="{{ today.isoformat() }}" value="{{ item.starts if future else today.isoformat() }}">
+      </label>
+      {% endif %}
+      <div class="actions">
+        {% if not done %}<button class="btn" name="action" value="save">Save</button>{% endif %}
+        <button class="btn ghost" name="action" value="remove" formnovalidate>{{ 'Remove routine' if item.daily else 'Remove' }}</button>
+      </div>
+    </form>
+  </details>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="welcome greeting">
+  <div>
+    <p class="eyebrow">{{ today|day }}</p>
+    <h1>Good {{ slot.name|lower }}, {{ user.name }}.</h1>
+  </div>
+  <a class="btn ghost compose" href="{{ base }}/notebook#write">{{ f.icon('add') }}<span>New note</span></a>
+</div>
+
+{% if setup_left %}<a class="row-link" href="{{ base }}/start">Finish setting up Saturday <b>→</b></a>{% endif %}
+{% if plan and plan.weather_flag %}<a class="row-link" href="{{ base }}/plan">Check Saturday’s weather flag <b>→</b></a>{% endif %}
+{% for waiting in to_wrap %}
+<a class="row-link" href="{{ base }}/wrapup/{{ waiting.id }}">Wrap up {{ waiting.date|day("short") }} <b>→</b></a>
+{% endfor %}
+
+<section class="invitation {{ slot.name|lower }}" id="idea">
+  <div>
+    <nav class="audience" aria-label="Who is this for?">
+      {% for key, label in [('partner', 'For my partner'), ('kids', 'For my kids')] %}
+      <a href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ key }}#idea" {% if key == audience %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <h2>{{ title }}</h2>
+    <p>{{ detail }}</p>
+    {% if gesture == 'Gifts' %}{{ f.gift_tip(gift) }}{% endif %}
+    <form method="post" action="{{ base }}/today/add">
+      <input type="hidden" name="kind" value="Family">
+      <input type="hidden" name="title" value="{{ detail }}">
+      <input type="hidden" name="starts" value="{{ today.isoformat() }}">
+      {% if detail in items|map(attribute="title") %}
+      <a class="btn" href="#list">On your list ✓</a>
+      {% else %}
+      <button class="btn">+ Add to today</button>
+      {% endif %}
+      <a class="another" href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ audience }}&amp;idea={{ next_idea }}#idea">Another idea ↻</a>
+    </form>
+  </div>
+</section>
+{% set icons = {
+  'Compliments': 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
+  'Gifts': 'M2 8h20v5H2zM4 13v8h16v-8M12 8v13M12 8Q4 8 6 4T12 8Q20 8 18 4T12 8',
+  'Time': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2',
+  'Kindness': 'M12 2v4M5 5l2 2m12-2-2 2M2 12h4m12 0h4M4 17h16M8 21h8M7 17a5 5 0 0 1 10 0',
+  'Affection': 'M12 21 3 12C-2 4 7 0 12 7 17 0 26 4 21 12Z'
+} %}
+<nav class="gestures" aria-label="Choose a gesture">
+  {% for key in gestures %}
+  <a href="{{ base }}/today?gesture={{ key }}&amp;audience={{ audience }}#idea" {% if key == gesture %}aria-current="true"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icons[key] }}"/></svg>{{ key }}
+  </a>
+  {% endfor %}
+</nav>
+
+<div class="day-grid">
+  <div>
+    {% if focus %}
+    <a class="focus-row" href="#routine-{{ focus.id }}">
+      <span class="eyebrow">{{ 'Due' if ready else 'Next' }} · {{ focus.at }}</span>
+      <strong>{{ focus.title }}</strong>{{ f.icon('arrow') }}
+    </a>
+    {% endif %}
+    {% if follow %}
+    <section class="card" id="follow">
+      <div class="title-row"><h2>Follow up</h2><a class="mini" href="{{ base }}/notebook?view=reminders">Notebook →</a></div>
+      {% for n in follow %}{{ f.note_card(n, base, note_topics, true, today) }}{% endfor %}
+    </section>
+    {% endif %}
+    <section class="card commitments" id="list">
+      <div class="title-row">
+        <h2>My day</h2>
+        <a class="mini" href="{{ base }}/today/routines">My routines →</a>
+      </div>
+      {% if due|length + items|length > 5 %}
+      <details class="sub-card" open><summary>Today’s list · {{ due|length + items|length }} items</summary>
+      {% endif %}
+      {% for r in due %}
+      {% set done = r.done_on == today.isoformat() %}
+      <form class="task{% if done %} finished{% endif %}" id="routine-{{ r.id }}" method="post" action="{{ base }}/today/routines/{{ r.id }}/mark">
+        <input type="hidden" name="day" value="{{ today.isoformat() }}">
+        <button class="complete" name="done" value="{{ 'false' if done else 'true' }}" aria-label="{{ 'Undo' if done else 'Complete' }} {{ r.title }}"><span>{% if done %}✓{% endif %}</span></button>
+        <div><span>{{ r.title }}</span><small>{{ r.at }}{% if r.detail %} · {{ r.detail }}{% endif %}</small></div>
+        <a class="mini" href="{{ base }}/today/routines?edit={{ r.id }}#editor" aria-label="Edit {{ r.title }}">Edit</a>
+      </form>
+      {% endfor %}
+      {% for item in items %}{{ row(item) }}
+      {% else %}
+      {% if not due %}
+      <p class="fine">Nothing due today. Add a chore or a promise you want to keep.</p>
+      {% endif %}
+      {% endfor %}
+      {% if due|length + items|length > 5 %}</details>{% endif %}
+      {% if upcoming %}
+      <details class="sub-card">
+        <summary><strong>Coming up</strong><small>{{ upcoming|length }}</small></summary>
+        {% for item in upcoming %}{{ row(item, true) }}{% endfor %}
+      </details>
+      {% endif %}
+      <details class="sub-card capture" id="capture">
+        <summary><strong>Add to my list</strong></summary>
+        <form class="stack" method="post" action="{{ base }}/today/add">
+          <label>What do you want to remember?
+            <input name="title" placeholder="Pick up the library holds" maxlength="180" required>
+          </label>
+          <div class="grid-2">
+            <label>Type<select name="kind"><option>Chore</option><option>Reminder</option><option>Family</option></select></label>
+            <label>Start date<input name="starts" type="date" value="{{ today.isoformat() }}" min="{{ today.isoformat() }}" required></label>
+          </div>
+          <label class="tick"><input type="checkbox" name="repeat" value="true"> Repeat every day</label>
+          <p class="fine">Appears here on the date you choose. Only your planner account sees this list. No push or AI sharing.</p>
+          <button class="btn">Save to my list</button>
+        </form>
+      </details>
+    </section>
+    {% if departure %}
+    <section class="card" id="leave">
+      <p class="eyebrow">{{ saturday|day('short') }} · Leave at {{ departure.leave }}</p>
+      <h2>Out the door</h2>
+      <p class="fine">Suggested start times based on your itinerary.</p>
+      {% for step in departure.steps %}
+      <form method="post" class="task{% if step.done %} finished{% endif %}" action="{{ base }}/today/pack">
+        <input type="hidden" name="plan_id" value="{{ departure.plan_id }}">
+        <input type="hidden" name="index" value="{{ loop.index0 }}">
+        <button class="complete" name="done" value="{{ 'false' if step.done else 'true' }}" aria-label="{{ 'Undo' if step.done else 'Complete' }} {{ step.label }}"><span>{{ '✓' if step.done else '' }}</span></button>
+        <div><span>{{ step.label }}</span><small>{{ step.at }}</small></div>
+      </form>
+      {% endfor %}
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="title-row"><h2>Family time</h2><a class="mini" href="{{ base }}/time#book">+ Plan time</a></div>
+      {% for b in blocks[:3] %}{{ f.block_card(b, base, today, kinds, true) }}
+      {% else %}<p>Pick a stretch of time to give someone your full attention or a chance to recharge.</p>{% endfor %}
+      <a class="mini" href="{{ base }}/time">View schedule →</a>
+    </section>
+    <a class="row-link" href="{{ base }}/review">{{ f.icon('review') }} Weekly review {{ f.icon('arrow') }}</a>
+  </div>
+  <aside>
+    <section class="card reading">
+      <p class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>{{ slot.name }} scripture</p>
+      <blockquote>“{{ verse.text }}”</blockquote>
+      <a href="{{ base }}/reflect">{{ verse.reference }} · WEB →</a>
+      <p class="application">{{ practice }}</p>
+    </section>
+    {% if featured %}
+    <section class="card tinted">
+      <p class="eyebrow">{{ f.icon('notes') }} From your notebook</p>
+      {{ f.note_card(featured, base, note_topics, true, today) }}
+      <a class="mini" href="{{ base }}/time?note={{ featured.id }}#book">Make time for this →</a>
+    </section>
+    {% endif %}
+    <details class="card group"><summary><h2>Help me choose</h2></summary>{{ f.assistant(base, 0, gesture, audience) }}</details>
+    <section class="card weekend">
+      <p class="eyebrow">{{ saturday|day }}</p>
+      {% if held and not plan %}
+      <h2>Saturday reserved</h2>
+      <a href="{{ base }}/settings#blackouts">Review dates →</a>
+      {% else %}
+      <h2>{% if plan and plan.status == 'skipped' %}A weekend at home{% elif plan %}{{ plan.stops|map(attribute="name")|join(" + ") }}{% elif options %}{{ options }} {{ 'option' if options == 1 else 'options' }} ready{% else %}Plan an outing{% endif %}</h2>
+      <p>{{ saturday.strftime("%B") }} outings · {% if counters.budget_left < 0 %}{{ (-counters.budget_left)|money }} over budget{% elif counters.budget_left == 0 %}$0 left{% else %}{{ counters.budget_left|money }} left{% endif %}</p>
+      {% if envelope.unavailable %}<p>External budget unavailable</p>
+      {% elif envelope %}<p>External outing budget · {{ envelope.available|money if envelope.available > 0 else '$0' }} available</p>
+      <small>Updated {{ envelope.updated }}. For comparison only.</small>{% endif %}
+      {% if plan and plan.status in ['discussed', 'done'] %}
+      <a href="{{ base }}/">See itinerary →</a>
+      {% else %}
+      <a href="{{ base }}/plan">{{ 'Talk it over' if plan and plan.status == 'decided' else 'Open planning' }} →</a>
+      {% endif %}
+      {% endif %}
+    </section>
+    {% include '_prompts.html' %}
+  </aside>
+</div>
+{% endblock %}

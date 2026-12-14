@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}Reflection · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+{{ f.heading('Reflection', 'A passage, a prayer and a way to live it out.', 'faith', 'wheat') }}
+<div class="columns">
+  <section>
+    {% for slot, verse in readings %}
+    <article class="card devotion {% if slot == current %}sunlit{% endif %}">
+      <p class="eyebrow">{{ slot.name }}{% if slot == current %} · Now{% endif %}</p>
+      <blockquote>“{{ verse.text }}”</blockquote>
+      <a class="mini" href="https://ebible.org/engwebp/{{ verse.chapter }}.htm" rel="noreferrer">{{ verse.reference }} · WEB ↗</a>
+      <p>{{ practice[verse.reference] }}</p>
+      <form method="post" action="{{ base }}/today/add">
+        <input type="hidden" name="title" value="{{ practice[verse.reference] }}">
+        <input type="hidden" name="kind" value="Family">
+        <button class="mini">+ Add to today</button>
+      </form>
+    </article>
+    {% endfor %}
+    <p class="fine">Readings from the <a href="https://ebible.org/engwebp/" rel="noreferrer">World English Bible, Protestant Edition</a>. Applications and prayer prompts are written separately.</p>
+  </section>
+  <aside>
+    <section class="card tinted">
+      <p class="eyebrow">Pray through the house</p>
+      <h2>{{ rooms[room][0] }}</h2><p>{{ rooms[room][1] }}</p>
+      <details class="sub-card"><summary>Other rooms</summary>
+        {% for name, prayer in rooms %}{% if loop.index0 != room %}<p><strong>{{ name }}</strong><br>{{ prayer }}</p>{% endif %}{% endfor %}
+      </details>
+    </section>
+    <section class="card"><h2>Prayer list</h2>
+      {% for n in prayers %}<a class="memory-link" href="{{ base }}/notebook?edit={{ n.id }}#write">
+        <strong>{{ n.person or 'Prayer' }}</strong><span>{{ n.body }}</span></a>
+      {% else %}<p>Remember a concern someone shared. Set a date to check in.</p>{% endfor %}
+      <a class="mini" href="{{ base }}/notebook?topic=Prayer#write">+ Add a prayer</a>
+    </section>
+    {% include '_prompts.html' %}
+  </aside>
+</div>
+{% endblock %}

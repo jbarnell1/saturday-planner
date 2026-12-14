@@ -6,6 +6,12 @@
 {% set plan = view.plan %}
 <p class="eyebrow">This Saturday{% if view.holiday %} · {{ view.holiday }}{% endif %}</p>
 <h1>{{ view.saturday|day }}</h1>
+{% if user.role == 'planner' %}
+<nav class="inline-actions shortcuts">
+  <a class="mini" href="{{ base }}/plan">Plan an outing</a><a class="mini" href="{{ base }}/ideas">Idea bank</a>
+  {% if plan %}<a class="mini" href="{{ base }}/today#leave">Departure checklist</a>{% endif %}
+</nav>
+{% endif %}
 
 {% if plan %}
 <article class="card itinerary">
@@ -43,6 +49,11 @@
   {% elif past and user.role == "planner" %}
   <a class="btn" href="{{ base }}/wrapup/{{ plan.id }}">Wrap up: spend and ratings</a>
   {% endif %}
+</article>
+{% elif held %}
+<article class="card quiet">
+  <h2>Saturday reserved</h2>
+  <p>No outing is planned for this date.</p>
 </article>
 {% elif view.skipped %}
 <article class="card quiet">

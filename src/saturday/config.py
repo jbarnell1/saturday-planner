@@ -61,6 +61,10 @@ class Settings:
     # Nudges through ntfy. Empty URL keeps them in the app only.
     ntfy_url: str = ""
     ntfy_token: str = ""
+    daily_ntfy_url: str = ""
+    daily_ntfy_token: str = ""
+    reminder_topics: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
+    budget_file: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     valhalla_url: str = "https://valhalla1.openstreetmap.de"
@@ -82,6 +86,11 @@ class Settings:
     def claude_enabled(self) -> bool:
         return bool(self.api_key)
 
+    def reminder_topic(self, owner: int) -> tuple[str, str]:
+        if self.reminder_topics:
+            return self.reminder_topics.get(owner, ("", ""))
+        return self.daily_ntfy_url, self.daily_ntfy_token
+
 
 def load(env: dict[str, str] | None = None) -> Settings:
     """Environment variables win over the env file (SAT_ENV_FILE, default ~/.saturday.env)."""
@@ -95,6 +104,12 @@ def load(env: dict[str, str] | None = None) -> Settings:
     base = get("BASE_PATH").rstrip("/")
     if base and not base.startswith("/"):
         base = "/" + base
+    reminder_prefix = ENV_PREFIX + "REMINDER_NTFY_URL_"
+    topics = {}
+    for key, url in merged.items():
+        suffix = key.removeprefix(reminder_prefix)
+        if key.startswith(reminder_prefix) and suffix.isdecimal() and url:
+            topics[int(suffix)] = (url.rstrip("/"), get("REMINDER_NTFY_TOKEN_" + suffix))
     return Settings(
         data_dir=Path(get("DATA_DIR", "./data")),
         host=get("HOST", "127.0.0.1"),
@@ -111,6 +126,10 @@ def load(env: dict[str, str] | None = None) -> Settings:
         contact=get("CONTACT"),
         ntfy_url=get("NTFY_URL").rstrip("/"),
         ntfy_token=get("NTFY_TOKEN"),
+        daily_ntfy_url=get("DAILY_NTFY_URL").rstrip("/"),
+        daily_ntfy_token=get("DAILY_NTFY_TOKEN"),
+        reminder_topics=topics,
+        budget_file=get("BUDGET_FILE"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
         valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),

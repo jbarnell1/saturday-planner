@@ -65,6 +65,24 @@
     return p;
   }
 
+  if (location.hash === "#prompts") {
+    var prompts = document.getElementById("prompts");
+    if (prompts) prompts.open = true;
+  }
+
+  var more = document.querySelector(".more-nav");
+  if (more) {
+    document.addEventListener("click", function (event) {
+      if (!more.contains(event.target)) more.open = false;
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && more.open) {
+        more.open = false;
+        more.querySelector("summary").focus();
+      }
+    });
+  }
+
   if ("serviceWorker" in navigator) {
     var base = document.body.dataset.base || "";
     navigator.serviceWorker.register(base + "/sw.js", { scope: base + "/" }).catch(function () {});

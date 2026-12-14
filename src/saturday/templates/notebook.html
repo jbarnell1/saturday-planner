@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}Notebook · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+{{ f.heading('Notebook', 'Remember the little things and follow through.', 'notes', 'wheat') }}
+<div class="columns">
+  <section>
+    <form class="search" method="post" action="{{ base }}/notebook/search">
+      <input type="search" name="query" value="{{ query }}" placeholder="Search people, notes and topics" aria-label="Search notes">
+      <button class="btn small">Search</button>
+    </form>
+    <nav class="pills" aria-label="Filter notes">
+      {% for key, label in [('all','All notes'),('pinned','Pinned'),('reminders','Reminders')] %}
+      <a href="{{ base }}/notebook?view={{ key }}" {% if view == key and not query %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+      <a href="#write">+ Write</a>
+    </nav>
+    {% for n in entries %}<div class="card">{{ f.note_card(n, base, topics, false, today) }}</div>
+    {% else %}
+    <div class="card empty"><h2>{{ 'No matching notes' if query or view != 'all' else 'What did you notice?' }}</h2>
+    <p>Save something they mentioned, a favorite snack or a question to ask later.</p><a class="mini" href="#write">Write a note →</a></div>
+    {% endfor %}
+  </section>
+  <aside>
+    <section class="card" id="write">
+      <p class="eyebrow">{{ f.icon('lock') }} Personal</p>
+      <h2>{{ 'Edit note' if selected and selected.id else 'New note' }}</h2>
+      {% if error %}<p class="flash bad" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+      <form method="post" action="{{ base }}/notebook/save" class="stack">
+        {% if selected %}<input type="hidden" name="item" value="{{ selected.id }}">{% endif %}
+        <label>Who is this about?<input name="person" maxlength="60" placeholder="Name, nickname or leave blank" value="{{ selected.person if selected else '' }}"></label>
+        <label>Topic<select name="topic">{% for key in topics %}<option {% if key == (selected.topic if selected else topic) %}selected{% endif %}>{{ key }}</option>{% endfor %}</select></label>
+        <label>Note<textarea name="body" rows="4" maxlength="2000" required placeholder="What do you want to remember?">{{ selected.body if selected else '' }}</textarea></label>
+        <label class="tick"><input name="pinned" type="checkbox" value="true" {% if selected and selected.pinned %}checked{% endif %}>Pin and bring back on Today</label>
+        <div class="split">
+          <label>Remind me on<input type="date" name="day" value="{{ selected.remind[:10] if selected and selected.remind else '' }}"></label>
+          <label>At · {{ tz }}<input type="time" name="at" value="{{ selected.remind[11:] if selected and selected.remind else '09:00' }}"></label>
+        </div>
+        {{ f.alert_option(selected and selected.alert, reminder_push, own_topic, paused) }}
+        <button class="btn">Save note</button>
+      </form>
+      {% if selected and selected.id %}
+      <form class="title-row" method="post" action="{{ base }}/notebook/{{ selected.id }}/action">
+        <a class="mini" href="{{ base }}/notebook">Cancel</a>
+        <details><summary class="mini">Delete…</summary><button name="action" value="delete" class="mini danger">Delete note and reminder</button></details>
+      </form>
+      {% endif %}
+    </section>
+    <p class="fine">Stored under your account in the server database. Server administrators can read it. No automatic AI access or shared feed.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>
+  </aside>
+</div>
+{% endblock %}

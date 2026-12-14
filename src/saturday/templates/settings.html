@@ -3,6 +3,24 @@
 {% block content %}
 <p class="eyebrow">Settings</p>
 <h1>House rules and upkeep</h1>
+<nav class="inline-actions shortcuts" aria-label="Settings sections">
+  <a class="mini" href="#personal">Daily life</a><a class="mini" href="#people">People</a>
+  <a class="mini" href="#api">Connections</a><a class="mini" href="#blackouts">Saturdays</a>
+  <a class="mini" href="#jobs">Schedule</a>
+</nav>
+
+<section class="card" id="personal">
+  <h2>Daily life &amp; privacy</h2>
+  <p>Your notebook, routines and family time belong to this planner account. Anyone with database access can read them.</p>
+  {% if auth_mode == 'none' %}<p class="notice warn">Sign-in is off. Anyone here can switch accounts. Use fictional details only.</p>{% endif %}
+  <p class="fine">Daily reflections · {{ reflections }} of 3 on · {{ 'ntfy configured' if daily_push else 'phone delivery off' }}</p>
+  <p class="fine">Personal alerts · {{ 'separate topic' if own_topic and reminder_push else 'shared daily topic' if reminder_push else 'phone delivery off' }}{% if paused %} · Paused today{% endif %}</p>
+  <p class="fine">External budget · {{ 'read-only file configured' if budget_configured else 'off' }}</p>
+  <nav class="inline-actions">
+    <a class="mini" href="{{ base }}/reflect#prompts">Manage reminders →</a>
+    <a class="mini" href="{{ base }}/today/routines#inventory">Manage routines →</a>
+  </nav>
+</section>
 
 {% for w in warnings %}<div class="notice warn">{{ w }}</div>{% endfor %}
 {% if to_verify %}<a class="row-link" href="{{ base }}/ideas?status=verify"><span>{{ to_verify }} ideas need checking</span><b>Hours and prices</b></a>{% endif %}
@@ -223,6 +241,7 @@
 
 <section class="card" id="jobs">
   <h2>What runs by itself</h2>
+  <a class="row-link" href="{{ base }}/today#prompts">Daily reflections and ntfy</a>
   <p class="fine">{{ "Nudges are pushed through ntfy." if ntfy else "No push service is set (SAT_NTFY_URL), so nudges stay in the app." }}</p>
   <ul class="list">
     {% for job, spec in schedule.items() %}

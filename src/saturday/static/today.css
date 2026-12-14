@@ -1,0 +1,168 @@
+.today {
+  --meadow: #e3eddf;
+  --forest: #183f34;
+  --honey: #80511f;
+  --cream: #fff2d6;
+  --paper: #f8f7f0;
+  --line: #e4e5d9;
+  --card: #fffefa;
+  --green: #216149;
+  --ink: #193a31;
+}
+@media (prefers-color-scheme: dark) {
+  .today {
+    --meadow: #203a32;
+    --forest: #ecf5dd;
+    --cream: #392f1e;
+    --honey: #f0c888;
+    --paper: #131c19;
+    --line: #34433c;
+    --card: #1a2923;
+    --green: #a0dabe;
+    --ink: #edf5ec;
+  }
+  .invitation::before { filter: brightness(.72); }
+}
+.today .wrap, .today .top { max-width: 1040px; }
+.today .brand { font-size: 1.22rem; }
+.today .top { padding-bottom: 6px; }
+.today .wrap { overflow-wrap: anywhere; }
+.focus-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--cream);
+  border-radius: 16px; margin-bottom: 16px; text-decoration: none; color: var(--ink);
+}
+.today .focus-row .eyebrow { flex: none; color: var(--honey); margin: 0; }
+.focus-row strong { flex: 1; }
+.task[id], #editor, #weekends { scroll-margin-top: 18px; }
+.task .mini { min-width: 44px; justify-content: center; }
+.routines .week { background: linear-gradient(var(--meadow), var(--card) 180px); }
+.day-line, .reserve {
+  display: flex; align-items: center; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line);
+}
+.day-line time { width: 44px; text-align: center; color: var(--soft); font-size: .84rem; }
+.day-line time b { display: block; color: var(--forest); font: 600 1.5rem var(--serif); }
+.day-line > div, .reserve > div { flex: 1; }
+.day-line a { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; text-decoration: none; }
+.day-line a span { font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--soft); }
+.reserve small, .routine-link small { display: block; }
+.effort { padding: 16px; margin-top: 8px; background: var(--meadow); border-radius: 12px; }
+.effort progress { display: block; width: 100%; accent-color: var(--green); margin: 6px 0; }
+.routine-link { display: block; padding: 12px 0; text-decoration: none; border-top: 1px solid var(--line); }
+.routines .grid-2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.routines input, .routines label, .routines select, .routines .stack { min-width: 0; }
+@media (min-width: 680px) and (max-width: 860px) {
+  .routines .day-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 380px), (min-width: 680px) and (max-width: 920px) {
+  .routines .grid-2 { grid-template-columns: 1fr; }
+}
+.welcome { margin: 6px 0 20px; }
+.today h1 { font-size: clamp(1.95rem, 5vw, 3rem); font-weight: 500; letter-spacing: -.035em; }
+.today .eyebrow {
+  display: flex; align-items: center; gap: 8px; font-size: .72rem; letter-spacing: .12em; margin: 0 0 6px;
+}
+.today .eyebrow svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.today h2 { font-size: 1.36rem; }
+.today .card { box-shadow: 0 3px 9px #173b2610; padding: 18px; margin-bottom: 16px; border-radius: 20px; }
+.invitation {
+  isolation: isolate; position: relative; overflow: hidden; background: var(--meadow); color: var(--forest);
+  padding: 20px 18px clamp(140px, 43vw, 220px); border-radius: 22px; margin: 0 0 16px; scroll-margin-top: 15px;
+}
+.invitation::before {
+  content: ""; position: absolute; inset: auto 0 0; height: clamp(168px, 50vw, 260px); z-index: -1;
+  background: url("hills.svg") center bottom / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 38%);
+}
+.invitation h2 { font-size: clamp(1.45rem, 3.2vw, 2rem); letter-spacing: -.025em; margin-bottom: 8px; }
+.audience, .gestures { display: flex; align-items: center; }
+.audience { margin: -6px 0 12px; gap: 3px; }
+.audience a, .gestures a {
+  display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 6px;
+  text-decoration: none; font-size: .9rem; font-weight: 600; border-radius: 22px;
+}
+.audience a { padding: 0 14px; }
+.audience a[aria-current] { background: var(--card); color: var(--forest); }
+.gestures { margin: -6px 0 16px; gap: 3px; }
+.gestures a { flex: 1; min-width: 44px; border-radius: 14px; }
+.gestures svg {
+  width: 21px; height: 21px; stroke: currentColor; stroke-width: 1.7; fill: none;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.gestures a[aria-current] { background: var(--meadow); color: var(--forest); }
+@media (max-width: 679px) {
+  .gestures a { flex-direction: column; font-size: .75rem; min-height: 62px; padding: 4px 2px; }
+  .gestures a:first-child { flex: 1.45; }
+}
+@media (max-width: 365px) {
+  .gestures { margin-left: -10px; margin-right: -10px; }
+  .gestures a { font-size: .68rem; }
+  .audience a { padding: 0 9px; }
+}
+.invitation p:not(.eyebrow) { max-width: 46ch; line-height: 1.44; }
+.invitation form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 14px; }
+.invitation .btn { border-radius: 30px; padding: 0 16px; min-height: 44px; font-size: .93rem; }
+.another, .reading a, .weekend a {
+  display: inline-flex; align-items: center; min-height: 44px; font-size: .9rem; font-weight: 600;
+  text-decoration: none;
+}
+.today .wrap a:hover:not(.btn) { text-decoration: underline; }
+.today .reading { background: var(--cream); border-color: transparent; }
+.reading .eyebrow, .reading a { color: var(--honey); }
+.reading blockquote { margin: 12px 0 0; font: 500 1.37rem/1.36 var(--serif); letter-spacing: -.01em; }
+.today .weekend, .today .reading { padding-bottom: 10px; }
+.weekend p:not(.eyebrow) { margin: 6px 0 0; color: var(--soft); font-size: .94rem; }
+.commitments { scroll-margin-top: 12px; }
+.commitments .title-row { margin-bottom: 14px; }
+.task {
+  display: flex; align-items: center; gap: 5px; min-height: 74px; border-top: 1px solid var(--line);
+  padding: 10px 0; flex-wrap: wrap;
+}
+.task > div { flex: 1; font-weight: 550; line-height: 1.35; }
+.task small { display: block; margin-top: 4px; font-size: .8rem; font-weight: 400; }
+.task .complete, .task summary {
+  display: grid; place-items: center; min-width: 44px; min-height: 44px; border: none; padding: 0;
+  cursor: pointer; background: none; font: inherit; color: var(--soft); list-style: none;
+}
+.task .complete { margin-left: -10px; }
+.task .complete span {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.6px solid var(--green); color: var(--green-ink);
+}
+.task.finished .complete span { background: var(--green); }
+.task.finished div span { text-decoration: line-through; color: var(--soft); }
+.task summary::-webkit-details-marker { display: none; }
+.task details { margin-right: -9px; }
+.task details[open] { flex: 1 0 100%; min-width: 0; margin-right: 0; }
+.task details[open] summary { margin: 0 -9px 0 auto; width: 44px; }
+.task details input { min-width: 0; }
+.task details label { min-width: 0; }
+.task details .actions { margin: 0; }
+.task .btn.ghost { color: var(--clay); border-color: var(--clay); }
+.today .capture { padding-bottom: 0; }
+.capture input, .capture select, .capture label, .slot input { min-width: 0; }
+.capture .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+.capture[open] form { padding-top: 10px; }
+.today .slot { display: grid; grid-template-columns: 1fr minmax(0, 1fr); align-items: center; gap: 10px; }
+.today .tick { align-items: center; }
+.today .tick input { margin: 0; }
+.today .group h2 { font-size: 1.15rem; }
+#prompts:target:not([open]) { outline: 2px solid var(--green); }
+@media (min-width: 680px) {
+  .today .top { padding-top: 18px; }
+  .welcome { margin: 16px 0 24px; }
+  .invitation { padding: 32px; margin-bottom: 22px; }
+  .invitation > div { max-width: 51%; }
+  .invitation::before {
+    inset: 0 0 0 auto; width: 55%; height: 100%; background-position: 70% bottom;
+    mask-image: linear-gradient(to right, transparent, black 34%);
+  }
+  .day-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 22px; }
+  .today .card { padding: 22px 24px; margin-bottom: 20px; }
+  .today .weekend, .today .reading { padding-bottom: 14px; }
+  .invitation form { margin-top: 22px; }
+}
+@media (max-width: 365px) {
+  .capture .grid-2 { grid-template-columns: 1fr; }
+  .invitation form { gap: 4px 10px; }
+  .invitation .btn { font-size: .85rem; padding: 0 12px; }
+}

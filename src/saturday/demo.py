@@ -51,7 +51,8 @@ THIS_WEEK = [
 
 def demo_settings(settings: Settings, data_dir: Path) -> Settings:
     return dataclasses.replace(settings, data_dir=data_dir, auth="none", forecast="demo", demo=True,
-                               scheduler=False, api_key="", ntfy_url="", seed_file=str(SEED))
+                               scheduler=False, api_key="", ntfy_url="", daily_ntfy_url="", budget_file="",
+                               maps_key="", reminder_topics={}, seed_file=str(SEED))
 
 
 class DemoClock:
@@ -148,4 +149,34 @@ def build(db: DB, settings: Settings) -> DemoClock:
               title="Options ready for Saturday May 15", body="Two options. Decide by Thursday evening.",
               url="/plan", dedupe=f"options:{saturday}")
     clock.now = datetime(*DEMO_NOW, tzinfo=settings.tz)
+    today = clock.now.date()
+    owner = planner_user["id"]
+    db.save_entry(owner, 0, dict(person="Sam", topic="Interest", body="Wants to try a pottery class this summer.",
+                                 pinned=True, saved="2027-05-09", remind=None, alert=False))
+    db.save_entry(owner, 0, dict(person="Riley", topic="Follow up", body="Ask how the school garden is growing.",
+                                 pinned=False, saved="2027-05-11", remind="2027-05-12T16:00", alert=False))
+    db.save_entry(owner, 0, dict(person="Jo", topic="Gift", body="Make a little book of our favorite bird calls.",
+                                 pinned=False, saved="2027-05-08", remind=None, alert=False))
+    db.book_time(owner, 0, [
+        dict(kind="Creative", title="Studio evening", day="2027-05-12", at="18:00", until="20:00",
+             coverage="I’ve got it", helper="", detail="Take care of dinner and bedtime.", alert=False),
+        dict(kind="Date", title="Jazz in the park", day="2027-05-14", at="17:30", until="19:30",
+             coverage="Needed", helper="Sitter", detail="Pack a picnic and two blankets.", alert=False),
+        dict(kind="Child", title="Library with Riley", day="2027-05-16", at="10:00", until="11:00",
+             coverage="Not needed", helper="", detail="", alert=False),
+    ])
+    db.add_daily_item(owner, "Unload the dishwasher", "Chore", today, daily=True)
+    db.add_daily_item(owner, "Ask how the presentation went", "Reminder", today)
+    db.add_daily_item(owner, "Read together before bed", "Family", today, daily=True)
+    db.add_daily_item(owner, "Return the library books", "Reminder", today + timedelta(days=2))
+    db.import_routines(owner, [
+        dict(title="Water the herbs", detail="Check the basil and mint on the windowsill.", starts=today.isoformat(),
+             cycle="weekly", at="08:30", mine=True, minutes=10),
+        dict(title="Set out the recycling", detail="Include the boxes in the garage.", starts="2027-05-13",
+             cycle="fortnightly", at="18:00", mine=True, minutes=15),
+        dict(title="Change the sheets", detail="", starts="2027-05-14", cycle="weekly", at="17:00",
+             mine=False, minutes=20),
+        dict(title="Community garden", detail="Bring gloves.", starts="2027-05-22", cycle="monthly", at="09:00",
+             mine=True, minutes=0),
+    ])
     return clock

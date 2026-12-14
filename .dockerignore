@@ -7,6 +7,7 @@ tools
 data
 seed
 household
+.codex-attachments
 docs
 tests
 .env

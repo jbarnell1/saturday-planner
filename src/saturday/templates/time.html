@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}Family time · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+{{ f.heading('Family time', 'Make room for each other, together and apart.', 'time', 'peach') }}
+<div class="columns">
+  <div>
+    <section class="card">
+      <div class="title-row"><h2>Coming up</h2><a class="mini" href="#book">+ Plan time</a></div>
+      {% for b in upcoming %}{{ f.block_card(b, base, today, kinds) }}
+      {% else %}<p>Start with a walk together, an uninterrupted morning or a date outside the house.</p>{% endfor %}
+    </section>
+    <section class="card tinted">
+      <h2>Make the most of an opening</h2>
+      <p>Childcare available? Pick a time together, confirm coverage and handle the details.</p>
+      <div class="inline-actions">
+        <a class="mini" href="{{ base }}/time?kind=Date#book">Plan a date →</a>
+        <a class="mini" href="{{ base }}/time?kind=Creative#book">Creative night →</a>
+        <a class="mini" href="{{ base }}/time?kind=Solo&amp;day={{ saturday }}#book">Protect a morning →</a>
+      </div>
+      <p class="fine">Time here is private. Use a separate Saturday reservation if the outing planner should keep a whole date open.</p>
+      <a class="mini" href="{{ base }}/today/routines#weekends">Review Saturdays →</a>
+    </section>
+    <section class="card">
+      <h2>Small gifts</h2>
+      <p>Start with something they mentioned. A handmade gift or the story behind an old photo is free.</p>
+      {{ f.gift_tip(gift) }}
+      <a class="mini" href="{{ base }}/today?gesture=Gifts#idea">Browse gift ideas →</a>
+    </section>
+    {% if recent %}<details class="card group"><summary><h2>Recent time</h2></summary>
+    {% for b in recent %}{{ f.block_card(b, base, today, kinds) }}{% endfor %}</details>{% endif %}
+  </div>
+  <div>
+    <section class="card" id="book">
+      <h2>{{ 'Edit this time' if selected and selected.id else 'Protect time' }}</h2>
+      {% if error %}<p class="flash bad" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+      {% if source %}<div class="notice plain"><small>From your notebook · {{ source.topic }}</small><p class="preserve">{{ source.body }}</p></div>{% endif %}
+      <form class="stack" method="post" action="{{ base }}/time/save">
+        {% if selected %}<input type="hidden" name="item" value="{{ selected.id }}">{% endif %}
+        <label>For<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}" {% if key == (selected.kind if selected else chosen) %}selected{% endif %}>{{ label }}{% if key == 'Date' %} · Date{% endif %}</option>{% endfor %}</select></label>
+        <label>Plan<input name="title" maxlength="100" required placeholder="A walk by the river" value="{{ selected.title if selected else '' }}"></label>
+        <label>Date<input type="date" name="day" min="{{ today }}" value="{{ selected.day if selected and selected.day >= today.isoformat() else start_day }}" required></label>
+        <div class="split">
+          <label>Start<input type="time" name="at" required value="{{ selected.at if selected else {'Solo':'08:00','Creative':'19:00'}.get(chosen, '18:00') }}"></label>
+          <label>End<input type="time" name="until" required value="{{ selected.until if selected else {'Solo':'11:00','Creative':'21:00'}.get(chosen, '20:00') }}"></label>
+        </div>
+        {% if not selected or not selected.id %}<label>Repeat<select name="repeat">{% for key, label in repeats.items() %}<option value="{{ key }}" {% if selected and selected.repeat == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><small>Each date can be edited separately. Confirm care for each one.</small></label>{% endif %}
+        <label>Childcare<select name="coverage">{% for key in coverage %}<option {% if key == (selected.coverage if selected else ('Needed' if chosen == 'Date' else 'I’ve got it')) %}selected{% endif %}>{{ key }}</option>{% endfor %}</select></label>
+        <label>Who to ask<input name="helper" maxlength="60" value="{{ selected.helper if selected else '' }}" placeholder="Optional"></label>
+        {% if not selected or not selected.id %}<label>Alternate with<input name="alternate" maxlength="60" value="{{ selected.alternate if selected else '' }}" placeholder="Optional for repeating dates"></label>{% endif %}
+        <label>Details<textarea name="detail" rows="3" maxlength="500" placeholder="What will you handle?">{{ selected.detail if selected else (source.body[:500] if source else '') }}</textarea></label>
+        {{ f.alert_option(selected and selected.alert, reminder_push, own_topic, paused) }}
+        <p class="fine">{{ tz }} · Private to your planner account. No invitations or messages are sent to helpers.</p>
+        <button class="btn">Save time</button>
+      </form>
+      {% if selected and selected.id %}
+      <form class="title-row" method="post" action="{{ base }}/time/{{ selected.id }}/action">
+        <a class="mini" href="{{ base }}/time">Cancel</a>
+        <details><summary class="mini">Remove…</summary><button class="mini danger" name="action" value="delete">Remove this time</button></details>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

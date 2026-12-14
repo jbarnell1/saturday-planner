@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}A thoughtful idea · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+{{ f.heading('A thoughtful idea', moment, 'time', 'peach') }}
+<div class="columns">
+  <section class="card tinted">
+    <p class="eyebrow">{{ gesture }} · {{ 'My partner' if audience == 'partner' else 'My kids' }}</p>
+    <h2>{{ choice[0] }}</h2>
+    <p>{{ choice[1] }}</p>
+    <p class="fine">{{ by }}</p>
+    {% if source %}
+    <div class="card">
+      <small>From your notebook · {{ source.topic }}</small>
+      <p class="preserve">{{ source.body }}</p>
+      <p class="hint">{{ topics[source.topic] }}</p>
+    </div>
+    {% endif %}
+    <form method="post" action="{{ base }}/today/add" class="stack">
+      <input type="hidden" name="kind" value="Family">
+      <label>Make it your own<textarea name="title" rows="3" required maxlength="180">{{ choice[1] }}</textarea></label>
+      <label>Day<input type="date" name="starts" value="{{ today }}" min="{{ today }}" required></label>
+      <button class="btn">Save to my list</button>
+    </form>
+    <a class="mini" href="{{ base }}/time?kind={{ 'Child' if audience == 'kids' else 'Date' }}{% if source %}&amp;note={{ source.id }}{% endif %}#book">Make time for this →</a>
+  </section>
+  <section class="card"><h2>Try a different moment</h2>{{ f.assistant(base, source.id if source else 0, gesture, audience) }}</section>
+</div>
+{% endblock %}

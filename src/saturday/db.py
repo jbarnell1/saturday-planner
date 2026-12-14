@@ -28,9 +28,48 @@ CREATE TABLE IF NOT EXISTS users (
   identity TEXT UNIQUE, password_hash TEXT, created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS daily_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('Chore', 'Reminder', 'Family')),
+  starts TEXT NOT NULL, daily INTEGER NOT NULL DEFAULT 0, done_on TEXT
+);
+CREATE INDEX IF NOT EXISTS daily_owner ON daily_items(owner, starts);
+
+CREATE TABLE IF NOT EXISTS routines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, detail TEXT NOT NULL, starts TEXT NOT NULL, at TEXT NOT NULL, cycle TEXT NOT NULL,
+  mine INTEGER NOT NULL, minutes INTEGER NOT NULL, alert INTEGER NOT NULL DEFAULT 0, done_on TEXT,
+  UNIQUE(owner, title)
+);
+
 CREATE TABLE IF NOT EXISTS towns (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, region TEXT NOT NULL,
   drive INTEGER, lat REAL, lon REAL
+);
+
+CREATE TABLE IF NOT EXISTS notebook (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  person TEXT NOT NULL, topic TEXT NOT NULL, body TEXT NOT NULL, saved TEXT NOT NULL,
+  pinned INTEGER NOT NULL, remind TEXT, alert INTEGER NOT NULL, checked INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS notebook_owner ON notebook(owner, remind);
+
+CREATE TABLE IF NOT EXISTS family_time (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, title TEXT NOT NULL, day TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL,
+  coverage TEXT NOT NULL, helper TEXT NOT NULL, detail TEXT NOT NULL, alert INTEGER NOT NULL,
+  finished INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS family_time_owner ON family_time(owner, day);
+
+CREATE TABLE IF NOT EXISTS routine_history (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, routine INTEGER NOT NULL,
+  day TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY(owner, routine, day)
+);
+CREATE TABLE IF NOT EXISTS departure_checks (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  step TEXT NOT NULL, PRIMARY KEY(owner, plan, step)
 );
 
 CREATE TABLE IF NOT EXISTS ideas (
@@ -322,6 +361,156 @@ class DB:
             return found["id"]
         return self.insert("users", name=name, role=role, identity=identity,
                            password_hash=password_hash, created_at=now())
+
+    # --- Today. Kept separate from learned notes and planner conversations. ---------------------
+
+    def daily_items(self, owner: int, day: date) -> list[dict]:
+        return self.all("SELECT * FROM daily_items WHERE owner = ? AND (daily OR done_on IS NULL OR done_on = ?) "
+                        "ORDER BY starts, id", [owner, day.isoformat()])
+
+    def add_daily_item(self, owner: int, title: str, kind: str, starts: date, daily: bool = False) -> int:
+        return self.insert("daily_items", owner=owner, title=title, kind=kind, starts=starts.isoformat(),
+                           daily=int(daily))
+
+    def revise_daily_item(self, owner: int, item: int, day: date, title: str, starts: date) -> int:
+        return self.run("UPDATE daily_items SET title = ?, starts = ? WHERE owner = ? AND id = ? "
+                        "AND (done_on IS NULL OR (daily AND done_on < ?))", [title, starts, owner, item, day])
+
+    def change_daily_item(self, owner: int, item: int, day: date, action: str) -> int:
+        key = [owner, item]
+        if action == "remove":
+            return self.run("DELETE FROM daily_items WHERE owner = ? AND id = ?", key)
+        if action == "undo":
+            return self.run("UPDATE daily_items SET done_on = NULL WHERE owner = ? AND id = ? AND done_on = ?",
+                            [*key, day.isoformat()])
+        if action == "done":
+            return self.run("UPDATE daily_items SET done_on = ? WHERE owner = ? AND id = ? AND starts <= ? "
+                            "AND (daily OR done_on IS NULL)", [day.isoformat(), *key, day.isoformat()])
+        return 0
+
+    def routines(self, owner: int) -> list[dict]:
+        return self.all("SELECT * FROM routines WHERE owner = ? ORDER BY at, id", [owner])
+
+    def import_routines(self, owner: int, rows: list[dict]) -> int:
+        with self.conn() as c:
+            return c.executemany(
+                "INSERT INTO routines(owner,title,detail,starts,at,cycle,mine,minutes) "
+                "VALUES (:owner,:title,:detail,:starts,:at,:cycle,:mine,:minutes) "
+                "ON CONFLICT(owner,title) DO NOTHING", [dict(r, owner=owner) for r in rows]
+            ).rowcount
+
+    def edit_routine(self, owner: int, item: int, row: dict, alert: bool) -> bool:
+        try:
+            if not item:
+                return bool(self.insert("routines", owner=owner, alert=alert, **row))
+            return bool(self.run(
+                "UPDATE routines SET title=?,detail=?,starts=?,at=?,cycle=?,mine=?,minutes=?,alert=? "
+                "WHERE owner=? AND id=?",
+                [row[k] for k in ("title", "detail", "starts", "at", "cycle", "mine", "minutes")]
+                + [alert, owner, item]))
+        except sqlite3.IntegrityError:
+            return False
+
+    def remove_routine(self, owner: int, item: int) -> None:
+        self.run("DELETE FROM routines WHERE owner=? AND id=?", [owner, item])
+
+    def mark_routine(self, owner: int, item: int, day: date, done: bool) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE routines SET done_on=? WHERE owner=? AND id=? AND mine=1",
+                      [day.isoformat() if done else None, owner, item])
+            if done:
+                c.execute("INSERT OR IGNORE INTO routine_history SELECT owner,id,?,minutes FROM routines "
+                          "WHERE owner=? AND id=? AND mine=1", [day.isoformat(), owner, item])
+            else:
+                c.execute("DELETE FROM routine_history WHERE owner=? AND routine=? AND day=?",
+                          [owner, item, day.isoformat()])
+
+    def completed_effort(self, owner: int, start: date, end: date) -> int:
+        return self.value("SELECT sum(minutes) FROM routine_history WHERE owner=? AND day BETWEEN ? AND ?",
+                          [owner, start, end], 0)
+
+    def notebook(self, owner: int) -> list[dict]:
+        return self.all("SELECT * FROM notebook WHERE owner=? ORDER BY pinned DESC, saved DESC, id DESC", [owner])
+
+    def entry(self, owner: int, item: int) -> dict | None:
+        return self.one("SELECT * FROM notebook WHERE owner=? AND id=?", [owner, item])
+
+    def save_entry(self, owner: int, item: int, row: dict) -> int:
+        if not item:
+            return self.insert("notebook", owner=owner, **row)
+        changed = self.run(
+            "UPDATE notebook SET person=?, topic=?, body=?, saved=?, pinned=?, alert=?, "
+            "checked=CASE WHEN remind IS ? THEN checked ELSE 0 END, remind=? WHERE id=? AND owner=?",
+            [row[k] for k in ("person", "topic", "body", "saved", "pinned", "alert", "remind", "remind")]
+            + [item, owner])
+        return item if changed else 0
+
+    def entry_action(self, owner: int, item: int, action: str, remind: str | None = None) -> None:
+        if action == "delete":
+            self.run("DELETE FROM notebook WHERE id=? AND owner=?", [item, owner])
+        elif action == "snooze":
+            self.run("UPDATE notebook SET checked=0, remind=? WHERE id=? AND owner=?", [remind, item, owner])
+        elif action == "pin":
+            self.run("UPDATE notebook SET pinned=1-pinned WHERE id=? AND owner=?", [item, owner])
+        elif action in ("done", "undo"):
+            self.run("UPDATE notebook SET checked=? WHERE id=? AND owner=?", [action == "done", item, owner])
+
+    def family_time(self, owner: int, first: date, last: date) -> list[dict]:
+        return self.all("SELECT * FROM family_time WHERE owner=? AND day BETWEEN ? AND ? ORDER BY day, at",
+                        [owner, first, last])
+
+    def block(self, owner: int, item: int) -> dict | None:
+        return self.one("SELECT * FROM family_time WHERE owner=? AND id=?", [owner, item])
+
+    def book_time(self, owner: int, item: int, rows: list[dict]) -> bool:
+        """A series is all or nothing. Each occurrence can then be changed independently."""
+        with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            for row in rows:
+                if c.execute("SELECT 1 FROM family_time WHERE owner=? AND id!=? AND day=? AND at<? AND until>?",
+                             [owner, item, row["day"], row["until"], row["at"]]).fetchone():
+                    return False
+            if item:
+                return bool(c.execute("UPDATE family_time SET kind=:kind,title=:title,day=:day,at=:at,until=:until,"
+                                      "coverage=:coverage,helper=:helper,detail=:detail,alert=:alert,finished=0 "
+                                      "WHERE id=:item AND owner=:owner",
+                                      dict(rows[0], owner=owner, item=item)).rowcount)
+            c.executemany("INSERT INTO family_time(owner,kind,title,day,at,until,coverage,helper,detail,alert) "
+                          "VALUES (:owner,:kind,:title,:day,:at,:until,:coverage,:helper,:detail,:alert)",
+                          [dict(row, owner=owner) for row in rows])
+            return True
+
+    def time_action(self, owner: int, item: int, action: str) -> None:
+        if action == "delete":
+            self.run("DELETE FROM family_time WHERE owner=? AND id=?", [owner, item])
+        elif action in ("done", "undo"):
+            self.run("UPDATE family_time SET finished=? WHERE owner=? AND id=?", [action == "done", owner, item])
+        elif action == "confirm":
+            self.run("UPDATE family_time SET coverage='Confirmed' WHERE owner=? AND id=? AND coverage='Needed'",
+                     [owner, item])
+
+    def personal_alerts(self, day: date, earliest: str, latest: str) -> list[dict]:
+        return self.all(
+            "SELECT n.owner, substr(remind,12,5) AS at FROM notebook n JOIN users u ON n.owner=u.id "
+            "WHERE u.role='planner' AND n.alert=1 AND n.checked=0 AND remind BETWEEN ? AND ? "
+            "UNION SELECT f.owner, f.at FROM family_time f JOIN users u ON f.owner=u.id WHERE u.role='planner' "
+            "AND f.alert=1 AND f.finished=0 AND f.day=? AND f.at BETWEEN ? AND ?",
+            [f"{day}T{earliest}", f"{day}T{latest}", day, earliest, latest])
+
+    def packed(self, owner: int, plan: int) -> set[str]:
+        return {r["step"] for r in self.all("SELECT step FROM departure_checks WHERE owner=? AND plan=?",
+                                            [owner, plan])}
+
+    def pack(self, owner: int, plan: int, step: str, done: bool) -> None:
+        if done:
+            self.run("INSERT OR IGNORE INTO departure_checks VALUES (?,?,?)", [owner, plan, step])
+        else:
+            self.run("DELETE FROM departure_checks WHERE owner=? AND plan=? AND step=?", [owner, plan, step])
+
+    def routine_alerts(self, day: date, earliest: str, latest: str) -> list[dict]:
+        return self.all("SELECT DISTINCT owner, starts, cycle, at FROM routines JOIN users ON owner=users.id "
+                        "WHERE users.role='planner' AND mine=1 AND alert=1 AND done_on IS NOT ? AND at BETWEEN ? AND ?",
+                        [day, earliest, latest])
 
     # --- towns --------------------------------------------------------------------------------
 

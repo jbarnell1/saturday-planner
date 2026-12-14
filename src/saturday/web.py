@@ -10,17 +10,18 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-from datetime import date
+from calendar import month_abbr
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, auth, engine, ics, learning
+from . import __version__, auth, daily, engine, family, family_web, ics, learning, routines
 from . import rules as rules_mod
 from . import setup as setup_mod
 from .claude import Claude
@@ -34,6 +35,7 @@ from .places import PlacesError, is_fresh
 from .plans import KIND_LABEL, TURN_DOWN_REASONS, WINDOWS, PlanError, Planner, clock_label, route_url
 from .scheduler import SCHEDULE, Jobs, Scheduler, pass_warnings, verification_queue
 from .seed import load_seed, parse_hours
+from .world import load_world
 
 HERE = Path(__file__).parent
 log = logging.getLogger("saturday.web")
@@ -96,7 +98,9 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters.update(clock=clock_label, money=money, day=day_label, hours_text=hours_text)
+    templates.env.filters["monthname"] = lambda value: month_abbr[int(value)]
     templates.env.globals.update(
+        available_gestures=daily.IDEAS.keys(), available_moments=family.MOMENTS, note_topics=family.TOPICS,
         ROLES=ROLES, KIND_LABEL=KIND_LABEL, WINDOWS=WINDOWS, REASONS=TURN_DOWN_REASONS, EFFECTS=EFFECTS,
         STATUS_STEPS=STATUS_STEPS, version=__version__, maps_url=lambda stop: (
             "https://www.google.com/maps/search/?api=1&query="
@@ -140,6 +144,13 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         with contextlib.suppress(ValueError):
             flash = json.loads(request.cookies.get("sat_flash") or "{}")
         r = planner.rules()
+        if name in {"notebook.html", "time.html", "reflect.html", "routines.html", "today.html", "settings.html"}:
+            context.update(
+                own_topic=bool(settings.reminder_topics),
+                reminder_push=bool(settings.scheduler and settings.reminder_topic(user["id"])[0]),
+                paused=db.meta("pause_daily") == planner.today().isoformat(),
+                reference_only=db.meta("reference_only") == "yes",
+            )
         context.update(
             base=base(request), user=user, flash=flash, today=planner.today(), demo=settings.demo,
             auth_mode=settings.auth, all_users=db.users() if settings.auth == "none" else [],
@@ -148,6 +159,10 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             path=request.url.path,
         )
         response = templates.TemplateResponse(request, name, context)
+        if name in {"notebook.html", "time.html", "reflect.html", "review.html", "suggest.html",
+                    "today.html", "routines.html", "settings.html"}:
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
         if flash:
             response.delete_cookie("sat_flash")
         return response
@@ -217,7 +232,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         user = db.user_by_identity(identity.strip())
         if settings.auth != "local" or not user or not auth.check_password(password, user["password_hash"]):
             return back(request, "/login", error="That name and password do not match.")
-        response = back(request, "/")
+        response = back(request, "/today" if user["role"] == "planner" else "/")
         response.set_cookie(auth.COOKIE, auth.sign_session(user["id"], auth.secret_key(settings, db)),
                             max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax")
         return response
@@ -261,6 +276,186 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         response.set_cookie("sat_dev_user", str(user_id), samesite="lax")
         return response
 
+    family_web.register(app, need, page, back)
+
+    # --- Today --------------------------------------------------------------------------------
+
+    @app.get("/today", response_class=HTMLResponse)
+    def today_view(request: Request, idea: int = 0, gesture: str = "", audience: str = ""):
+        user = need(request)
+        if user["role"] != "planner":
+            return back(request, "/")
+        now = planner.now()
+        day = now.date()
+        slot = daily.current_slot(now)
+        category, person, _ = daily.selection(day, slot)
+        gesture = gesture or category
+        audience = audience or person
+        if gesture not in daily.IDEAS or audience not in daily.IDEAS[gesture]:
+            raise HTTPException(400, "Choose a gesture and who it is for.")
+        title, detail = daily.suggestion(day, slot, idea, gesture, audience)
+        items = db.daily_items(user["id"], day)
+        current = [item for item in items if item["starts"] <= day.isoformat()]
+        recurring = db.routines(user["id"])
+        due = [r for r in recurring if r["mine"] and routines.occurs(r, day)]
+        pending = [r for r in due if r["done_on"] != day.isoformat()]
+        ready = [r for r in pending if r["at"] <= now.strftime("%H:%M")]
+        saturday = planner.this_saturday()
+        plan = planner.current(saturday)
+        entries = db.notebook(user["id"])
+        follow = family.reminders(entries, day)
+        blocks = family.conflicts(db, db.family_time(user["id"], day, day + timedelta(days=6)))
+        verse = daily.reading(day, slot)
+        featured = [n for n in entries if n["pinned"] and not n["remind"] and not n["checked"]]
+        return page(
+            request, "today.html", user, slot=slot, title=title, detail=detail,
+            next_idea=(idea + 1) % len(daily.IDEAS[gesture][audience]), verse=verse,
+            practice=daily.PRACTICE[verse.reference], follow=follow,
+            featured=featured[day.toordinal() % len(featured)] if featured else None,
+            blocks=[b for b in blocks if not b["finished"]], kinds=family.KINDS,
+            departure=family.departure(db, user["id"], plan),
+            envelope=family.budget(settings.budget_file, now, "family_outings", saturday),
+            gift=family.budget(settings.budget_file, now, "gifts", day) if gesture == "Gifts" else {},
+            gestures=daily.IDEAS.keys(), gesture=gesture, audience=audience,
+            items=current, upcoming=[item for item in items if item["starts"] > day.isoformat()],
+            due=due, focus=ready[-1] if ready else next(iter(pending), None), ready=bool(ready),
+            held=any(b["date"] == saturday.isoformat() and b["effect"] == "no_outing"
+                     for b in db.blackouts(saturday.isoformat())),
+            slots=daily.SLOTS, schedule=daily.schedule(db), tz=settings.tz_name,
+            push=bool(settings.daily_ntfy_url), scheduler=settings.scheduler,
+            saturday=saturday, plan=plan, options=len(planner.options(saturday)),
+            counters=engine.counters(load_world(db, day), saturday, include_day=True),
+            to_wrap=planner.needs_wrap_up(),
+            setup_left=any(s["needed"] and not s["done"] for s in setup_mod.progress(db, settings, planner.rules())),
+        )
+
+    @app.post("/today/add")
+    def add_item(request: Request, title: str = Form(""), kind: str = Form("Reminder"),
+                 starts: str = Form(""), repeat: bool = Form(False)):
+        user = need(request, planner_only=True)
+        day = planner.today()
+        title = title.strip()
+        if not title or len(title) > 180 or kind not in {"Chore", "Reminder", "Family"}:
+            return back(request, "/today", error="Choose a type and enter 1 to 180 characters.")
+        when = parse_day(starts, day)
+        if when < day:
+            return back(request, "/today", error="Pick today or a later date.")
+        db.add_daily_item(user["id"], title, kind, when, repeat)
+        return back(request, "/today#list", message="Added for " + day_label(when, "short") + ".")
+
+    @app.post("/today/items/{item}")
+    def change_item(request: Request, item: int, action: str = Form(...), day: str = Form(...),
+                    title: str = Form(""), starts: str = Form("")):
+        user = need(request, planner_only=True)
+        today = planner.today()
+        if day != today.isoformat():
+            return back(request, "/today", error="The day changed. Check the refreshed list.")
+        if action == "save":
+            when = parse_day(starts)
+            if not 1 <= len(title.strip()) <= 180 or when < today:
+                return back(request, "/today", error="Use 1 to 180 characters and pick today or a later date.")
+            changed = db.revise_daily_item(user["id"], item, today, title.strip(), when)
+        else:
+            changed = db.change_daily_item(user["id"], item, today, action)
+        if not changed:
+            return back(request, "/today", error="This item is no longer available.")
+        return back(request, "/today#list")
+
+    @app.post("/today/schedule")
+    async def daily_schedule(request: Request):
+        need(request, planner_only=True)
+        form = await request.form()
+        try:
+            daily.save_schedule(db, {s.name: str(form.get(s.name, "")) for s in daily.SLOTS
+                                     if form.get(f"enable_{s.name}")})
+        except ValueError:
+            return back(request, "/today", error="Check the time range for each daily prompt.")
+        db.set_meta("reference_only", "yes" if form.get("reference_only") else "no")
+        db.set_meta("pause_daily", planner.today().isoformat() if form.get("pause") else "")
+        return back(request, "/today", message="Daily prompt settings saved.")
+
+    # --- Calendar routines --------------------------------------------------------------------
+
+    @app.get("/today/routines", response_class=HTMLResponse)
+    def routine_view(request: Request, edit: int = 0):
+        user = need(request, planner_only=True)
+        rows = db.routines(user["id"])
+        for row in rows:
+            row["label"] = routines.label(row)
+        selected = next((r for r in rows if r["id"] == edit), None)
+        if edit and not selected:
+            raise HTTPException(404, "Routine not found.")
+        today = planner.today()
+        reserved = {b["date"] for b in db.blackouts(today.isoformat()) if b["effect"] == "no_outing"}
+        weekends = []
+        reservations = db.family_time(user["id"], today, today + timedelta(weeks=5))
+        for i in range(5):
+            day = planner.this_saturday() + timedelta(weeks=i)
+            weekends.append(dict(day=day, reserved=day.isoformat() in reserved,
+                                 planned=planner.current(day) or planner.options(day),
+                                 rows=[r for r in rows if r["mine"] and routines.occurs(r, day)
+                                       and r["cycle"] == "monthly"] +
+                                      [b for b in reservations if b["day"] == day.isoformat() and not b["finished"]]))
+        return page(request, "routines.html", user, rows=rows, selected=selected, cycles=routines.CYCLES,
+                    weekends=weekends, agenda=routines.agenda(rows, today), tz=settings.tz_name)
+
+    @app.post("/today/routines/import")
+    async def import_routines(request: Request, file: UploadFile):
+        user = need(request, planner_only=True)
+        if settings.auth == "none" or settings.demo:
+            raise HTTPException(403, "Private imports require sign-in.")
+        try:
+            rows = routines.parse_file(await file.read(65537))
+        except ValueError as exc:
+            return back(request, "/today/routines", error=str(exc))
+        count = db.import_routines(user["id"], rows)
+        return back(request, "/today/routines", message=f"Added {count}. Skipped {len(rows) - count} duplicate titles.")
+
+    @app.post("/today/routines/save")
+    def save_routine(request: Request, item: int = Form(0), title: str = Form(""), detail: str = Form(""),
+                     starts: str = Form(""), at: str = Form(""), cycle: str = Form(""), minutes: int = Form(0),
+                     mine: bool = Form(False), alert: bool = Form(False)):
+        user = need(request, planner_only=True)
+        try:
+            row = routines.validate(dict(title=title, detail=detail, starts=starts, at=at, cycle=cycle,
+                                         mine=mine, minutes=minutes))
+            if alert and mine and not "06:00" <= at < "22:00":
+                raise ValueError("Alerts are available from 6 AM to 9:59 PM.")
+        except ValueError as exc:
+            return back(request, "/today/routines", error=str(exc))
+        if not db.edit_routine(user["id"], item, row, alert and mine):
+            return back(request, "/today/routines", error="Check the routine and use a unique title.")
+        return back(request, "/today/routines", message="Routine saved.")
+
+    @app.post("/today/routines/{item}/remove")
+    def remove_routine(request: Request, item: int):
+        user = need(request, planner_only=True)
+        db.remove_routine(user["id"], item)
+        return back(request, "/today/routines", message="Routine removed.")
+
+    @app.post("/today/routines/{item}/mark")
+    def mark_routine(request: Request, item: int, day: str = Form(...), done: bool = Form(...)):
+        user = need(request, planner_only=True)
+        today = planner.today()
+        row = next((r for r in db.routines(user["id"]) if r["id"] == item and r["mine"]), None)
+        if day != today.isoformat() or not row or not routines.occurs(row, today):
+            return back(request, "/today", error="Check the refreshed list.")
+        db.mark_routine(user["id"], item, today, done)
+        return back(request, "/today#list")
+
+    @app.post("/today/routines/hold")
+    def hold_saturday(request: Request, day: str = Form(...)):
+        need(request, planner_only=True)
+        target = parse_day(day)
+        if target.weekday() != 5 or not planner.today() <= target <= planner.this_saturday() + timedelta(weeks=4):
+            return back(request, "/today/routines", error="Choose an upcoming Saturday.")
+        if planner.current(target) or planner.options(target):
+            return back(request, "/today/routines", error="Review the existing plan or options first.")
+        holds = db.blackouts(target.isoformat())
+        if not any(b["date"] == target.isoformat() and b["effect"] == "no_outing" for b in holds):
+            db.insert("blackouts", date=target.isoformat(), reason="Reserved", effect="no_outing")
+        return back(request, "/today/routines#weekends", message="Saturday reserved. Release it in Settings.")
+
     # --- household ----------------------------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -274,6 +469,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         current = planner.current(saturday)
         return page(
             request, "household.html", user, view=view, c=view["counters"],
+            held=any(b["date"] == saturday.isoformat() and b["effect"] == "no_outing"
+                     for b in db.blackouts(saturday.isoformat())),
             deadline=planner.deadline(saturday, "discuss_by"),
             to_wrap=planner.needs_wrap_up() if user["role"] == "planner" else [],
             decided_waiting=bool(current and current["status"] == "decided"),
@@ -819,6 +1016,8 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             ideas=db.ideas(["active", "paused"]), spend=claude.spend(), cap=r.api_cap, usage=db.usage_by_job(month),
             claude_ok=ok, claude_why=why, key_set=bool(settings.api_key), feed=feed, runs=db.job_runs(15),
             notifications=db.notifications(limit=12), schedule=SCHEDULE, ntfy=bool(settings.ntfy_url),
+            reflections=len(daily.schedule(db)), daily_push=bool(settings.daily_ntfy_url and settings.scheduler),
+            budget_configured=bool(settings.budget_file),
             warnings=pass_warnings(db, planner.today(), r.pass_warn_days),
             to_verify=len(verification_queue(db, planner.today(), r.verify_months)),
             maps_key=bool(settings.maps_key), maps_ok=planner.places.available(),
@@ -996,7 +1195,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
     def manifest(request: Request):
         b = base(request)
         return JSONResponse({
-            "name": "Saturday Planner", "short_name": "Saturday", "id": f"{b}/", "start_url": f"{b}/",
+            "name": "Saturday Planner", "short_name": "Saturday", "id": f"{b}/", "start_url": f"{b}/today",
             "scope": f"{b}/", "display": "standalone", "background_color": "#f6f1e7", "theme_color": "#f6f1e7",
             "icons": [
                 {"src": f"{b}/static/icon-192.png", "sizes": "192x192", "type": "image/png"},

@@ -1,0 +1,45 @@
+name: commonplace
+services:
+  database:
+    image: pgvector/pgvector:0.8.0-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: commonplace
+      POSTGRES_PASSWORD_FILE: /run/secrets/db
+    secrets: [db]
+    networks: [private]
+    volumes:
+      - ./private/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d commonplace"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  library:
+    build: .
+    restart: unless-stopped
+    environment:
+      CP_ZONE: ${CP_ZONE:-America/Chicago}
+    networks: [private]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [db, feeds]
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - ./run:/run/library
+    healthcheck:
+      test: ["CMD","python","-c","import socket;s=socket.socket(socket.AF_UNIX);s.connect('/run/library/api.sock');s.sendall(b'GET /health HTTP/1.0\\r\\n\\r\\n');assert b'200 OK' in s.recv(64)"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+networks:
+  private:
+    internal: true
+secrets:
+  db:
+    file: ./private/db
+  feeds:
+    file: ./private/feeds

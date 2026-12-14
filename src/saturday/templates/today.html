@@ -99,6 +99,12 @@
     </a>
     {% endif %}
     {% if household_day %}{% include '_day_context.html' %}{% endif %}
+    {% if library is not none %}
+    <section class="card">
+      <div class="title-row"><span class="eyebrow">{{ f.icon('lock') }} Private</span><a class="mini" href="{{ base }}/commonplace">Commonplace →</a></div>
+      {% if library.tip %}<p>{{ library.tip.message }}</p><small>{{ library.tip.why }}</small>{% endif %}
+    </section>
+    {% endif %}
     {% if follow %}
     <section class="card" id="follow">
       <div class="title-row"><h2>Follow up</h2><a class="mini" href="{{ base }}/notebook?view=reminders">Notebook →</a></div>

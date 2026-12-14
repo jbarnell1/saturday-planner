@@ -1,0 +1,14 @@
+[Unit]
+Description=Refresh private context from approved local sources
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/commonplace-refresh
+ExecStart=/usr/bin/python3 -I /usr/local/lib/commonplace/refresh.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX
+TimeoutStartSec=120

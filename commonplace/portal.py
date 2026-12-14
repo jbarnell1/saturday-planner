@@ -11,13 +11,22 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from . import api
+from . import api, memory, recall
 from .knowledge import SOURCES
 
 ROOT = Path(__file__).parent
 portal = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 reader = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 reader.get("/v1/brief")(api.summary)
+inbox = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+
+@inbox.post("/v1/moments")
+def copy_moment(moment: memory.Moment):
+    with api.db() as conn:
+        return memory.save_moment(conn, moment, api.today())
+
+
 templates = Jinja2Templates(directory=str(ROOT / "templates"))
 portal.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
@@ -40,7 +49,7 @@ async def boundary(request: Request, call_next):
     response.headers.update(
         {
             "Cache-Control": "private, no-store",
-            "Referrer-Policy": "no-referrer",
+            "Referrer-Policy": "same-origin",
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
             "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; "
@@ -74,7 +83,17 @@ def source_links():
 
 @portal.get("/")
 def home(request: Request):
+    return render(request)
+
+
+@portal.post("/ask")
+def ask(request: Request, question: str = Form(..., min_length=2, max_length=400)):
+    return render(request, question.strip())
+
+
+def render(request, question=""):
     data = api.home()
+    answer, matches = recall.ask(data, question) if question else ("", [])
     for field in ("today", "week"):
         data[field] = data[field].isoformat()
     notes = {n["id"]: n for n in data["notes"]}
@@ -89,7 +108,10 @@ def home(request: Request):
         a, b = edge["a"], edge["b"]
         notes[a]["related"].append(b)
         notes[b]["related"].append(a)
-    return templates.TemplateResponse(request, "index.html", dict(library=data, by_id=notes, apps=source_links()))
+    return templates.TemplateResponse(
+        request, "index.html", dict(library=data, by_id=notes, apps=source_links(),
+                                    answer=answer, matches=matches, question=question)
+    )
 
 
 @portal.post("/")
@@ -120,6 +142,8 @@ def change(
         raise HTTPException(422, "Invalid fields") from exc
     api.change(item)
     anchor = "sources" if action in ("enable", "revoke") else "notes"
+    if action == "discard":
+        anchor = "imports"
     return RedirectResponse("/#" + anchor, status_code=303)
 
 
@@ -131,9 +155,10 @@ def export():
 
 
 if __name__ == "__main__":
-    if os.environ.get("CP_ROLE") == "brief":
-        path = Path("/run/brief/api.sock")
+    if os.environ.get("CP_ROLE") in ("brief", "inbox"):
+        writing = os.environ["CP_ROLE"] == "inbox"
+        path = Path("/run/brief/moments.sock" if writing else "/run/brief/api.sock")
         path.unlink(missing_ok=True)
-        uvicorn.run(reader, uds=str(path), access_log=False)
+        uvicorn.run(inbox if writing else reader, uds=str(path), access_log=False)
     else:
         uvicorn.run(portal, host="0.0.0.0", port=8080, access_log=False, proxy_headers=False)

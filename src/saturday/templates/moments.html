@@ -23,8 +23,18 @@
       <button name="action" value="restore" class="mini">Move to notes</button>
       <details><summary class="mini">Delete…</summary><button name="action" value="delete" class="mini danger">Delete moment</button></details>
     </form>
+    {% if show_library and selected and selected.id %}
+    <details class="sub-card">
+      <summary>Keep in Commonplace</summary>
+      <p>Copy the last saved text, name and date to your private library. You can link it to people and ask your local model about it. Edits and deletions stay separate.</p>
+      <form method="post" action="{{ base }}/notebook/{{ selected.id }}/action">
+        <button class="btn small" name="action" value="copy">Copy saved moment</button>
+      </form>
+    </details>
     {% endif %}
-    <p class="fine">Saved in your notebook only. No reminders or follow-ups.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>
+    {% endif %}
+    <p class="fine">Private by default. No reminders or follow-ups.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>
+    {% if show_library %}<a class="mini" href="{{ base }}/commonplace">Open Commonplace →</a>{% endif %}
   </section>
   <section aria-label="Saved moments">
     {% if entries or query %}

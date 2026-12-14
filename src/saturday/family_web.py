@@ -103,6 +103,13 @@ def register(app, need, page, back):
                 return back(request, f"/notebook?view=moments#entry-{item}", message="Saved to Little moments.")
             return back(request, f"/notebook#entry-{item}", message="Moved back to notes.")
         if entry["topic"] == family.MOMENT_TOPIC:
+            if action == "copy":
+                if not commonplace.enabled(settings, user) or request.headers.get("sec-fetch-site") != "same-origin":
+                    raise HTTPException(403, "Copy this moment from your private notebook.")
+                if not commonplace.copy_moment(settings, user, entry):
+                    return back(request, f"/notebook?edit={item}#write",
+                                error="Copy not confirmed. Check the Saturday connection in Commonplace.")
+                return back(request, "/notebook?view=moments", message="Moment copied to Commonplace.")
             if action != "delete":
                 raise HTTPException(400, "Little moments stay in your notebook.")
             db.entry_action(user["id"], item, action)
@@ -141,6 +148,7 @@ def register(app, need, page, back):
             chosen=kind if kind in family.KINDS else "Date",
             start_day=day or today.isoformat(),
             coverage=family.COVERAGE,
+            guidance=commonplace.summary(settings, user) or {},
             repeats=family.REPEATS,
             saturday=planner.this_saturday(),
             gift=family.budget(settings.budget_file, planner.now(), "gifts", today),

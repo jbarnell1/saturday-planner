@@ -23,6 +23,13 @@ summary {list-style:none}
 .cp-grid>* {min-width:0}
 .cp .card {margin:0 0 1rem}
 .cp .cp-new {background:var(--green-wash)}
+.cp .cp-ask {background:linear-gradient(130deg,var(--card),var(--green-wash))}
+.cp .cp-ask .cp-form {grid-template-columns:minmax(0,1fr) auto;gap:.55rem;padding:.2rem 0 .8rem}
+.cp .cp-ask input {margin:0}
+.cp .cp-answer {color:var(--ink);font:1.18rem/1.5 var(--serif);overflow-wrap:anywhere}
+.cp-draft {border-top:1px solid var(--line);padding:.4rem 0}
+.cp .cp-ask button {white-space:nowrap}
+@media(max-width:450px){.cp .cp-ask .cp-form{grid-template-columns:1fr}}
 .cp summary,.cp a, .cp button {min-height:44px;display:flex;align-items:center;gap:.4rem}
 .cp summary {cursor:pointer;color:var(--green);font-weight:650}
 .cp summary::after {content:'＋';margin-left:auto}

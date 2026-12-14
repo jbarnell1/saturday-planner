@@ -172,6 +172,45 @@ def listener(d, owner):
     return sorted(facts), ttl
 
 
+def voice_memories(connected):
+    """Only explicit, recent, owner-only clips from the paired device. Never read neighboring speech."""
+    now = time.time()
+    start = max(now - 86400, datetime.fromisoformat(connected).timestamp())
+    with readonly(BASE / "listener/data/listener.db") as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='voice_memories'").fetchone():
+            return []
+        rows = c.execute(
+            """SELECT ch.seq,v.kind,substr(g.text,v.start_char+1,v.chars)
+            FROM voice_memories v JOIN segments g ON g.id=v.segment_id
+            JOIN speakers s ON s.id=g.speaker_id JOIN transcripts t ON t.id=g.transcript_id
+            JOIN chunks ch ON ch.id=t.chunk_id JOIN devices d ON d.device_id=ch.device
+            WHERE ch.device=? AND d.active=1 AND ch.seq BETWEEN ? AND ?
+            AND s.is_self=1 AND s.status='enrolled' AND s.do_not_profile=0
+            AND (SELECT count(*) FROM speakers WHERE is_self=1)=1
+            AND NOT EXISTS (SELECT 1 FROM segments other WHERE other.transcript_id=t.id
+                AND other.speaker_id IS NOT s.id)
+            ORDER BY ch.seq DESC LIMIT 24""",
+            (os.environ["CP_DEVICE"], int(start * 1000), int(now * 1000)),
+        ).fetchall()
+    return [dict(day=str(datetime.fromtimestamp(seq / 1000, ZONE).date()), kind=kind, body=text)
+            for seq, kind, text in rows if text and kind in ("moment", "preference")]
+
+
+def keeper_history(d):
+    # No invoice text, document names, serials, amounts or vendor fields.
+    script = """
+import json,sqlite3,sys
+c=sqlite3.connect('file:/srv/stacks/docs/data/keeper/keeper.db?mode=ro',uri=True)
+rows=c.execute('''SELECT day,kind,item FROM (
+    SELECT purchase_date AS day,'purchase' AS kind,id AS item FROM items WHERE status='active'
+    UNION SELECT performed_on,'service',item_id FROM maintenance_log m JOIN items i ON i.id=m.item_id
+    WHERE i.status='active') WHERE day BETWEEN ? AND ? ORDER BY day DESC,item LIMIT 40''',json.load(sys.stdin))
+print(json.dumps(rows.fetchall()))
+"""
+    result = run(["docs-keeper-1", "python", "-c", script], json.dumps([str(d - timedelta(days=30)), str(d)]))
+    return [dict(day=day, kind=kind, item=item) for day, kind, item in json.loads(result)]
+
+
 def personal(name, d, identity):
     email = "lower(convert_from(decode('" + identity.encode().hex() + "','hex'),'UTF8'))"
     if name == "selfkept":
@@ -180,30 +219,47 @@ def personal(name, d, identity):
         query = f"""
         WITH u AS (SELECT person_id FROM user_account WHERE lower(email)={email}),
         scores AS (SELECT day,value FROM daily_summary JOIN u USING(person_id)
-          WHERE metric_key='oura_sleep_score' AND day BETWEEN date '{d}'-14 AND date '{d}')
+          WHERE metric_key='oura_sleep_score' AND day BETWEEN date '{d}'-14 AND date '{d}' AND value IS NOT NULL),
+        nights AS (SELECT date '{d}'-n AS day FROM generate_series(0,14) n),
+        windows AS (SELECT day,(day-1+time '18:00') AT TIME ZONE '{ZONE.key}' AS first,
+          (day+time '12:00') AT TIME ZONE '{ZONE.key}' AS last FROM nights),
+        spans AS (SELECT day,unnest(range_agg(tstzrange(greatest(start_at,first),least(end_at,last),'[)'))) AS span
+          FROM sample JOIN u USING(person_id) JOIN windows ON start_at<last AND end_at>first
+          WHERE metric_key='sleep_stage' AND value IN (2,3,4,5) AND end_at>start_at AND end_at<=now()
+          AND start_at>=date '{d}'-16 GROUP BY day),
+        totals AS (SELECT day,sum(upper(span)-lower(span)) AS slept FROM spans GROUP BY day
+          HAVING sum(upper(span)-lower(span))>=interval '2 hours'),
+        duration AS (SELECT count(*) FILTER (WHERE day<'{d}') AS prior,
+          avg(slept) FILTER (WHERE day<'{d}') AS baseline, max(slept) FILTER (WHERE day='{d}') AS latest
+          FROM totals)
         SELECT CASE WHEN (SELECT count(*) FROM u)<>1 THEN 'unknown'
-          WHEN count(distinct day) FILTER (WHERE day<'{d}')>=7 AND
-          max(value) FILTER (WHERE day='{d}') < avg(value) FILTER (WHERE day<'{d}')-10
-          THEN 'yes' ELSE 'no' END FROM scores;
+          WHEN count(distinct day) FILTER (WHERE day<'{d}')>=7 AND count(*) FILTER (WHERE day='{d}')>0
+            THEN CASE WHEN max(value) FILTER (WHERE day='{d}') < avg(value) FILTER (WHERE day<'{d}')-10
+                 THEN 'yes' ELSE 'no' END
+          WHEN (now() AT TIME ZONE '{ZONE.key}')::time < time '09:00'
+            OR (SELECT prior<7 OR latest IS NULL FROM duration) THEN 'waiting'
+          WHEN (SELECT latest < baseline-interval '1 hour' FROM duration) THEN 'yes'
+          ELSE 'no' END FROM scores;
         """
     else:
         code = "free"
         server = "buoy-money-db-1"
         query = f"""
-        WITH u AS (SELECT "Id" FROM "Users" WHERE lower("Email")={email} AND NOT "IsDeleted")
+        WITH u AS (SELECT "Id" FROM "Users" WHERE lower("Email")={email} AND NOT "IsDeleted"),
+        budget AS (SELECT "TotalExpenses","AllocatedAmount" FROM "Budgets" b JOIN u ON b."UserId"=u."Id"
+            WHERE "IsPrimary" AND "IsActive" AND "AllocatedAmount">0 AND "TotalExpenses" IS NOT NULL
+            AND date '{d}' BETWEEN "CurrentPeriodStart"::date AND "CurrentPeriodEnd"::date)
         SELECT CASE WHEN (SELECT count(*) FROM u)<>1 THEN 'unknown'
-          WHEN EXISTS (SELECT 1 FROM "Budgets" b JOIN u ON b."UserId"=u."Id"
-            WHERE "IsPrimary" AND "IsActive" AND "AllocatedAmount">0
-            AND date '{d}' BETWEEN "CurrentPeriodStart"::date AND "CurrentPeriodEnd"::date
-            AND "TotalExpenses">="AllocatedAmount"*0.9) THEN 'yes' ELSE 'no' END;
+          WHEN (SELECT count(*) FROM budget)<>1 THEN 'waiting'
+          WHEN (SELECT "TotalExpenses">="AllocatedAmount"*0.9 FROM budget) THEN 'yes' ELSE 'no' END;
         """
     result = run(
         [server, "sh", "-c", 'exec psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atq -v ON_ERROR_STOP=1'],
         "BEGIN READ ONLY; SET LOCAL statement_timeout='4s';" + query + "ROLLBACK;",
     )
-    if result not in ("yes", "no"):
+    if result not in ("yes", "no", "waiting"):
         raise ValueError
-    return ([(str(d), code)] if result == "yes" else []), TTL
+    return ([(str(d), code)] if result == "yes" else []), TTL, result != "waiting"
 
 
 def main():
@@ -213,24 +269,35 @@ def main():
     for source in request():
         name = source["name"]
         start = time.monotonic()
+        captures = []
+        ready = None
         try:
             if name in ("selfkept", "buoy"):
                 identity = planner_query("SELECT identity FROM users WHERE id=? AND role='planner'", [owner])[0][0]
                 if "@" not in identity:
                     raise ValueError
-                facts, ttl = personal(name, d, identity)
+                facts, ttl, ready = personal(name, d, identity)
             else:
                 facts, ttl = readers[name](d, owner)
-            ttl = max(0, ttl - int(time.monotonic() - start) - 1)
         except Exception as exc:
             print(name, "unavailable", type(exc).__name__)
             facts, ttl = [], 0
+        if ttl:
+            try:
+                if name == "listener":
+                    captures = voice_memories(source["connected"])
+                elif name == "keeper":
+                    captures = keeper_history(d)
+            except Exception as exc:
+                print(name, "memory choices unavailable", type(exc).__name__)
         try:
             request(
                 dict(
                     source=name,
                     revision=source["revision"],
-                    valid_seconds=ttl,
+                    captures=captures,
+                    ready=ready,
+                    valid_seconds=max(0, ttl - int(time.monotonic() - start) - 1),
                     facts=[dict(day=day, code=code) for day, code in facts],
                 )
             )

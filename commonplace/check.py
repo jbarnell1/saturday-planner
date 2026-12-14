@@ -64,6 +64,31 @@ def check():
             assert len(api.home()["links"]) == 1 and api.export().body.startswith(b"PK")
             api.change(api.Change(action="forget", id=a["id"], version=1))
             assert not api.home()["links"]
+            conn.execute("INSERT INTO sources(name,enabled) VALUES ('saturday',true),('keeper',true)")
+            moment = api.memory.Moment(entry=1, day=api.today(), person="Alex", body="A moonlit walk")
+            for _ in range(2):
+                api.memory.save_moment(conn, moment, api.today())
+            assert len([n for n in api.home()["notes"] if n["origin"] == "saturday"]) == 1
+            for source, draft in [
+                ("listener", api.memory.Capture(kind="moment", day=api.today(), body="A funny story")),
+                ("keeper", api.memory.Capture(kind="service", day=api.today(), item=23))
+            ]:
+                rev = next(r["revision"] for r in api.feeds() if r["name"] == source)
+                update = api.Batch(source=source, revision=rev, facts=[], captures=[draft], valid_seconds=300)
+                api.replace(update)
+                [pending] = api.home()["captures"]
+                assert all(n["body"] != draft.body for n in api.home()["notes"] if draft.body)
+                api.change(api.Change(action="keep", id=pending["id"], source=source, title="Test"))
+                assert any(n["origin"] == source and n["item"] == draft.item for n in api.home()["notes"])
+                update.revision += 1
+                api.replace(update)
+                assert not api.home()["captures"]
+            api.change(api.Change(action="revoke", source="saturday"))
+            try:
+                api.memory.save_moment(conn, moment, api.today())
+                raise AssertionError
+            except HTTPException as exc:
+                assert exc.status_code == 409
     print("Passed isolated database, privacy, expiry, link and vault checks")
 
 

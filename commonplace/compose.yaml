@@ -51,6 +51,23 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     secrets: [db]
+  inbox:
+    build: .
+    command: ["python","-m","commonplace.portal"]
+    restart: unless-stopped
+    depends_on:
+      library:
+        condition: service_healthy
+    networks: [private]
+    environment:
+      CP_ROLE: inbox
+      CP_ZONE: ${CP_ZONE:-America/Chicago}
+    volumes:
+      - ./brief:/run/brief
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [db]
   brief:
     build: .
     command: ["python","-m","commonplace.portal"]

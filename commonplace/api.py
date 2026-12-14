@@ -11,6 +11,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import memory
 from .knowledge import SOURCES, TOPICS, brief, vault
 
 zone = ZoneInfo(os.environ.get("CP_ZONE", "America/Chicago"))
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS links (
  a uuid references notes(id) on delete cascade, b uuid references notes(id) on delete cascade,
  primary key(a,b), check(a<b));
 CREATE TABLE IF NOT EXISTS pause (day date primary key);
-"""
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS ready boolean;
+""" + memory.SCHEMA
 
 
 def db():
@@ -73,6 +75,8 @@ class Batch(Strict):
     source: str
     revision: int
     facts: list[Fact] = Field(max_length=128)
+    captures: list[memory.Capture] = Field(default_factory=list, max_length=64)
+    ready: bool | None = None
     valid_seconds: int = Field(ge=0, le=1200)
 
 
@@ -99,8 +103,10 @@ def health():
 def feeds():
     with db() as c:
         c.execute("DELETE FROM facts WHERE source IN (SELECT name FROM sources WHERE expires<=now())")
+        c.execute("DELETE FROM captures WHERE source IN (SELECT name FROM sources WHERE expires<=now())")
+        c.execute("DELETE FROM handled WHERE expires<=now()")
         c.execute("DELETE FROM pause WHERE day<%s", (today(),))
-        return c.execute("SELECT name,revision FROM sources WHERE enabled ORDER BY name").fetchall()
+        return c.execute("SELECT name,revision,connected FROM sources WHERE enabled ORDER BY name").fetchall()
 
 
 @app.post("/v1/feeds", dependencies=[Depends(feed)])
@@ -108,17 +114,19 @@ def replace(batch: Batch):
     d = today()
     require(
         batch.source in SOURCES
+        and all(row.valid(batch.source, d) for row in batch.captures)
         and all(f.code in SOURCES[batch.source][2] and d <= f.day <= d + timedelta(days=14) for f in batch.facts)
     )
     with db() as c:
         require(
             c.execute(
-                """UPDATE sources SET checked=now(), expires=now()+%s*interval '1 second',
+                """UPDATE sources SET ready=%s,checked=now(), expires=now()+%s*interval '1 second',
             revision=revision+1 WHERE name=%s AND revision=%s AND enabled""",
-                (batch.valid_seconds, batch.source, batch.revision),
+                (batch.ready, batch.valid_seconds, batch.source, batch.revision),
             ).rowcount
         )
         c.execute("DELETE FROM facts WHERE source=%s", (batch.source,))
+        memory.refresh(c, batch)
         if batch.valid_seconds:
             for f in batch.facts:
                 c.execute("INSERT INTO facts VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (batch.source, f.day, f.code))
@@ -138,12 +146,16 @@ def context(c, d):
 @app.get("/v1/brief")
 def summary():
     with db() as c:
-        _, paused, tip = context(c, today())
-        return {"tip": tip, "paused": paused}
+        d = today()
+        rows, paused, tip = context(c, d)
+        signals = {(r["source"], r["code"]) for r in rows if r["day"] == d and not paused}
+        return dict(tip=tip, paused=paused, free=("buoy", "free") in signals, light=("selfkept", "light") in signals)
 
 
 def graph(c):
-    notes = c.execute("SELECT id::text,day,topic,title,body,due,version FROM notes ORDER BY day DESC,id").fetchall()
+    notes = c.execute(
+        "SELECT id::text,day,topic,title,body,due,version,origin,item FROM notes ORDER BY day DESC,id"
+    ).fetchall()
     links = c.execute("SELECT a::text,b::text FROM links").fetchall()
     return notes, links
 
@@ -157,7 +169,7 @@ def home():
         for r in rows:
             r.update(label=SOURCES[r["source"]][2][r["code"]], origin=SOURCES[r["source"]][0])
         sources = c.execute(
-            "SELECT name,enabled,revision,checked,expires>now() AS fresh FROM sources ORDER BY name"
+            "SELECT name,enabled,revision,checked,ready,expires>now() AS fresh FROM sources ORDER BY name"
         ).fetchall()
         for s in sources:
             name = s["name"]
@@ -169,6 +181,7 @@ def home():
         notes, links = graph(c)
         return dict(
             sources=sources,
+            captures=memory.choices(c),
             rows=rows,
             notes=notes,
             links=links,
@@ -196,12 +209,15 @@ def change(item: Change):
             require(item.source in SOURCES)
             require(
                 c.execute(
-                    """UPDATE sources SET enabled=%s, revision=revision+1,checked=null,expires=null
-                WHERE name=%s AND enabled<>%s""",
+                    """UPDATE sources SET enabled=%s,revision=revision+1,checked=null,expires=null,
+                    connected=now(),ready=null WHERE name=%s AND enabled<>%s""",
                     (action == "enable", item.source, action == "enable"),
                 ).rowcount
             )
             c.execute("DELETE FROM facts WHERE source=%s", (item.source,))
+            c.execute("DELETE FROM captures WHERE source=%s", (item.source,))
+        elif action in ("keep", "discard"):
+            memory.decide(c, item)
         elif action in ("pause", "resume"):
             if action == "pause":
                 c.execute("INSERT INTO pause VALUES (%s) ON CONFLICT DO NOTHING", (d,))

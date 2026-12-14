@@ -3,6 +3,7 @@
 import http.client
 import json
 import socket
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
@@ -44,6 +45,27 @@ def summary(settings, user):
     finally:
         conn.close()
     return {"tip": None, "paused": False}
+
+
+def copy_moment(settings, user, entry):
+    """A separate write-only socket accepts one explicitly chosen snapshot."""
+    if not enabled(settings, user) or entry["owner"] != user["id"]:
+        return False
+    from .db import MOMENT_TOPIC
+
+    if entry["topic"] != MOMENT_TOPIC:
+        return False
+    payload = dict(entry=entry["id"], person=entry["person"], body=entry["body"], day=entry["saved"])
+    conn = Local(str(Path(settings.commonplace_socket).with_name("moments.sock")), timeout=3)
+    try:
+        conn.request("POST", "/v1/moments", json.dumps(payload),
+                     headers={"Host": "localhost", "Content-Type": "application/json"})
+        response = conn.getresponse()
+        return response.status == 200 and json.loads(response.read(256)) == {"ok": True}
+    except (ValueError, OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
 
 
 def register(app, settings, need):

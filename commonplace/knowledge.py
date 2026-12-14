@@ -5,7 +5,7 @@ import zipfile
 from collections import defaultdict
 from datetime import timedelta
 
-TOPICS = ("People", "Ideas", "Promises", "Home", "Prayer", "Review")
+TOPICS = ("People", "Moments", "Preferences", "Ideas", "Promises", "Home", "Prayer", "Review")
 PROMISES = {
     "time": "Make space for her plans. Take the kids and handle the cleanup yourself.",
     "bedtime": "Take the lead on pajamas, teeth, stories and settling everyone down.",
@@ -32,7 +32,7 @@ SOURCES = {
     "skylight": ("Skylight", "Busy days and planned suppers", {"busy": "Full calendar", "supper": "Dinner planned"}),
     "keeper": (
         "Doc Keeper",
-        "Upcoming household deadlines",
+        "Upcoming deadlines and recent item links for purchases and maintenance. No prices or documents.",
         {
             "document": "Document deadline",
             "warranty": "Warranty deadline",
@@ -42,10 +42,11 @@ SOURCES = {
     ),
     "listener": (
         "Listener",
-        "Your marked commitments only. A category for today, without names or quotes.",
+        "Marked commitments as categories. Intentional voice memories wait for approval for up to a day.",
         {"check": "Possible promise to review", **{k: "Marked commitment" for k in PROMISES}},
     ),
-    "selfkept": ("SelfKept", "Lighter day flag based on your recent sleep scores", {"light": "Consider a lighter day"}),
+    "selfkept": ("SelfKept", "Lighter day flag based on recent sleep scores or time asleep",
+                 {"light": "Consider a lighter day"}),
     "buoy": ("Buoy", "Free ideas preference near the overall budget limit", {"free": "Prefer a free plan"}),
 }
 

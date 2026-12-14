@@ -106,8 +106,13 @@ def focus(now: datetime, due, blocks, follow, household, library, default, quiet
         ):
             return idea("A deadline coming up", tip["message"], tip["why"], "/commonplace#week", "Check dates")
     if "11:00" <= at < "17:00" and not any(b["kind"] == "Date" for b in blocks) and day.weekday() == 3:
-        return idea("Make time for the two of you", "Check childcare before suggesting a date. "
-                    "Pick a place she likes and handle the arrangements.", "No date reserved in the next week",
+        plan = "Pick a place she likes and handle the arrangements."
+        if (library or {}).get("free"):
+            plan = "Pack snacks from home and choose a free walk together."
+        elif (library or {}).get("light"):
+            plan = "Choose a short outing nearby and take care of the details."
+        return idea("Make time for the two of you", "Check childcare before suggesting a date. " + plan,
+                    "No date reserved in the next week",
                     "/time#book", "Plan time")
     if current.get("tip") and "10:00" <= at < "18:30" and not routine("monday dinner"):
         return idea("A hand with the plan", current["tip"], "From your family calendar",
@@ -121,6 +126,12 @@ def focus(now: datetime, due, blocks, follow, household, library, default, quiet
     if at >= "19:00" and routine("pick up the kids"):
         return idea("Make coming home easy", "Handle bedtime. Put your own things away, then ask if she wants "
                     "company or some quiet.", "Workday · winding down")
+    if (library or {}).get("light"):
+        return idea("Make a little room", "Put away your phone and spend five quiet minutes together.",
+                    "A lighter day")
+    if (library or {}).get("free"):
+        return idea("Leave a small surprise", "Write one specific thing you noticed and appreciated today.",
+                    "A free gesture")
     return idea(*default, f"{daily.current_slot(now).name} · a small gesture")
 
 
@@ -155,7 +166,8 @@ def can_prompt(db, settings, now):
     selected = focus(now, rows, db.family_time(owner, day, day + timedelta(days=6)),
                      family.reminders(db.notebook(owner), day), day_context.read(settings, owner, now),
                      brief, daily.suggestion(day, slot), pickup_week=settings.pickup_week)
-    return bool(selected and (slot.name != "Afternoon" or selected["why"] != "Afternoon · a small gesture"))
+    return bool(selected and (slot.name != "Afternoon" or selected["why"] not in (
+        "Afternoon · a small gesture", "A lighter day", "A free gesture")))
 
 
 def weekly(blocks):

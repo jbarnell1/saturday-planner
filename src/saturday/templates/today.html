@@ -84,7 +84,7 @@
     </nav>
     <h2>{{ title }}</h2>
     <p>{{ detail }}</p>
-    {% if gesture == 'Gifts' %}{{ f.gift_tip(gift) }}{% endif %}
+    {% if gesture == 'Gifts' and not (library and library.free) %}{{ f.gift_tip(gift) }}{% endif %}
     <form method="post" action="{{ base }}/today/add">
       <input type="hidden" name="kind" value="Family">
       <input type="hidden" name="title" value="{{ detail }}">
@@ -229,6 +229,10 @@
       {% else %}
       <h2>{% if plan and plan.status == 'skipped' %}A weekend at home{% elif plan %}{{ plan.stops|map(attribute="name")|join(" + ") }}{% elif options %}{{ options }} {{ 'option' if options == 1 else 'options' }} ready{% else %}Plan an outing{% endif %}</h2>
       <p>{{ saturday.strftime("%B") }} outings · {% if counters.budget_left < 0 %}{{ (-counters.budget_left)|money }} over budget{% elif counters.budget_left == 0 %}$0 left{% else %}{{ counters.budget_left|money }} left{% endif %}</p>
+      {% if library and library.free and not plan %}
+      <p>Pack a snack and try a free adventure this weekend.</p>
+      <a href="{{ base }}/ideas?cost=free&amp;month={{ saturday.month }}">Browse free places this month →</a>
+      {% endif %}
       {% if envelope.unavailable %}<p>External budget unavailable</p>
       {% elif envelope %}<p>External outing budget · {{ envelope.available|money if envelope.available > 0 else '$0' }} available</p>
       <small>Updated {{ envelope.updated }}. For comparison only.</small>{% endif %}

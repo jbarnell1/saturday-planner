@@ -8,7 +8,7 @@ seconds is "What can I take care of while I'm here?"
 
 | When | What I see | What I can do |
 | --- | --- | --- |
-| 7:15, before breakfast | A short WEB passage about bearing burdens. "Pack lunches, wash the prep dishes and put everything away." | Add it for today, try another idea, or just put the phone down. |
+| 7:15, before breakfast | A short WEB passage and "What did your partner do this week that made you feel loved?" | "When you saved me the corner piece, I felt known." Say it over coffee if it rings true. |
 | 12:30, on a break | My note from Sunday resurfaces. "Ask how the presentation went." | Read it here. Call when it suits us. Tap done or move it to after dinner. |
 | 5:15, arriving home | "Let one child lead ten minutes of play. Follow their rules." | Leave the phone on the counter. Tomorrow, let a different child choose. |
 | After dinner | "Kitchen reset" means leftovers, counters, sink and setting up breakfast. | Finish or defer it myself. If the routine is unrealistic, change it. Nobody else has to reassign it. |
@@ -18,6 +18,32 @@ seconds is "What can I take care of while I'm here?"
 A day with no check marks is fine. Never score a marriage, count affection, compare parents,
 send a report to a partner or imply a verse is a judgment on an unfinished task. A good test
 after two weeks is whether someone else had to remember, ask or follow up less often.
+
+## Put the relationship first
+
+Give the largest space to a gesture. The task list can wait a few inches down the screen.
+Offer two choices, **For my partner** and **For my kids**, with five ways to connect.
+Let people skip suggestions without explaining. A kind moment does not need a receipt.
+
+| Gesture | For my partner | For a child |
+| --- | --- | --- |
+| Compliments | Notice how they made a newcomer feel welcome. Tell them which moment stood out. | Describe the moment they tried again after the tower fell. |
+| Gifts | Pick three songs from your history together. Give each one a handwritten caption. | Make a bookmark with a favorite character and tuck it into tonight's book. |
+| Time | Bring two drinks to the porch. Ask which part of the week they wish they could replay. | Let them teach you a game. Give them ten minutes without looking at a screen. |
+| Kindness | Remember an appointment and check in afterward. Take care of dinner if the day ran late. | Return to a hard moment, apologize for your part and give them a chance to talk. |
+| Affection | Put down whatever is in your hands to greet them. Offer a hug. | Let them choose a hug, a high five or a wave. Respect the answer. |
+
+**Personal touches over time.** In Remember, record "liked the lemon cake at the picnic"
+with a person and optional date. Offer a reminder before the next picnic. Let the user
+turn that memory into a recipe night or a gift idea. Keep surprises off shared lists and
+lock screens. Offer an easy way to forget an old preference and avoid assuming that a
+person always wants the same kind of affection. For multiple children, let the parent
+choose whom to spend one-on-one time with without tracking who has received the most.
+
+Start with gifts made from things at home. Later, allow an explicit "under $10" filter
+only when a separately mapped gifts envelope supports it. Keep a free choice visible.
+An outing allowance never becomes gift money. Do not buy, send, schedule a message or
+write a compliment on the user's behalf. Prompt for the real detail only they know.
 
 ## Screens and interaction
 

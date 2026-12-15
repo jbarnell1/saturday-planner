@@ -57,9 +57,11 @@
         <p>{{ meals|unique|join(" · ") }} · <a href="{{ base }}/today#day-context">See meal plans</a></p>
         <p>Which meal can you take from prep through cleanup?</p>
       </details>{% endif %}
+      {% if proposals %}{% include '_openings.html' %}{% else %}
       {% for prompt in openings %}<p>{{ prompt }}</p>{% endfor %}
       {% if not solo_planned %}<p>Find a Saturday this month to cover the morning through 11. Leave the plans up to her.</p>{% endif %}
       {% if not openings and solo_planned %}<p>You’ve made space for each other. Check that the timing still works.</p>{% endif %}
+      {% endif %}
       {% if needs %}<p class="notice warn">{{ needs|length }} awaiting childcare</p>{% endif %}
       {% for b in upcoming %}{{ f.block_card(b, base, today, kinds, true) }}{% endfor %}
       <a class="mini" href="{{ base }}/time#book">Plan time →</a>

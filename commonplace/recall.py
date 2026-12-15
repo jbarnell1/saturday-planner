@@ -44,6 +44,25 @@ def suggestions(note, candidates):
     return result
 
 
+def patterns(notes):
+    """Only show repeated, dated, explicitly linked evidence. Never infer a preference."""
+    index = {n["id"]: n for n in notes}
+    found = []
+    for node in notes:
+        if node["topic"] not in ("People", "Projects", "Belongings"):
+            continue
+        groups = {}
+        for key in node.get("related", []):
+            other = index.get(key)
+            if other and other["topic"] not in ("People", "Projects", "Belongings"):
+                groups.setdefault(other["topic"], {})[other["day"]] = other
+        for topic, dated in groups.items():
+            if len(dated) >= 2:
+                evidence = [dated[d] for d in sorted(dated, reverse=True)]
+                found.append(dict(node=node, topic=topic, count=len(dated), evidence=evidence[:3]))
+    return sorted(found, key=lambda row: row["evidence"][0]["day"], reverse=True)[:5]
+
+
 def retrieve(data, question, semantic=False):
     query = words(question)
     records = []

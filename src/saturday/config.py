@@ -66,6 +66,7 @@ class Settings:
     reminder_topics: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
     budget_file: str = ""
     context_file: str = ""
+    date_helpers: str = ""
     context_owner: str = ""
     care_enabled: bool = False
     pickup_week: str = ""
@@ -137,6 +138,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         reminder_topics=topics,
         budget_file=get("BUDGET_FILE"),
         context_file=get("CONTEXT_FILE"),
+        date_helpers=get("DATE_HELPERS"),
         context_owner=get("CONTEXT_OWNER"),
         care_enabled=get("CARE_ENABLED") == "1",
         pickup_week=get("PICKUP_WEEK"),

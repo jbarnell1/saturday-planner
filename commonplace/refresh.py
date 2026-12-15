@@ -312,21 +312,73 @@ def personal(name, d, identity):
     return ([(str(d), code)] if result == "yes" else []), TTL, result != "waiting"
 
 
+BOOKMARKS = """
+const db = new (require("node:sqlite").DatabaseSync)("/data/db.db",{readOnly:true});
+const owner = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+db.exec("BEGIN");
+const ids = db.prepare("SELECT id FROM user WHERE lower(email)=lower(?)").all(owner);
+if (ids.length !== 1) throw Error();
+const lists = db.prepare(`
+ SELECT id FROM bookmarkLists l WHERE userId=? AND name='Commonplace'
+ AND type='manual' AND public=0 AND parentId IS NULL AND rssToken IS NULL
+ AND NOT EXISTS(SELECT 1 FROM listCollaborators WHERE listId=l.id)
+ AND NOT EXISTS(SELECT 1 FROM listInvitations WHERE listId=l.id)
+`).all(ids[0].id);
+const rows = lists.length === 1 ? db.prepare(`
+ SELECT m.addedAt AS stamp, substr(coalesce(nullif(trim(b.title),''),l.title),1,240) AS title
+ FROM bookmarksInLists m JOIN bookmarks b ON b.id=m.bookmarkId JOIN bookmarkLinks l ON l.id=b.id
+ WHERE m.listId=? AND b.userId=? AND b.archived=0 ORDER BY m.addedAt DESC LIMIT 24
+`).all(lists[0].id,ids[0].id) : null;
+db.exec("ROLLBACK");
+process.stdout.write(JSON.stringify(rows));
+"""
+
+
+def bookmarks(identity, connected, now):
+    rows = json.loads(run(["karakeep", "node", "-e", BOOKMARKS], json.dumps(identity)))
+    start = max(now - timedelta(days=7), datetime.fromisoformat(connected))
+    captures = []
+    for row in rows or []:
+        stamp = row["stamp"]
+        added = datetime.fromtimestamp(stamp / 1000 if stamp >= 10**12 else stamp, now.tzinfo)
+        title = " ".join((row["title"] or "").split())
+        if start <= added <= now and title and "://" not in title and "\x00" not in title:
+            captures.append(dict(kind="bookmark", day=str(added.date()), body=title[:240]))
+    return captures, rows is not None
+
+
+def publish_health(library, listener):
+    # Only deployment health booleans cross the chat boundary. No dates of recordings or counts.
+    folder = ROOT / "chat-status"
+    if not folder.is_dir():
+        return
+    target = folder / "health.json"
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"as_of": int(time.time()), "library": library, "listener": listener}))
+    tmp.chmod(0o644)
+    tmp.replace(target)
+
+
 def main():
     owner = int(os.environ["CP_OWNER"])
     d = datetime.now(ZONE).date()
     readers = {"saturday": saturday, "keeper": keeper, "skylight": skylight, "listener": listener}
+    status = {}
     for source in request():
         name = source["name"]
         start = time.monotonic()
         captures = []
         ready = None
         try:
-            if name in ("selfkept", "buoy"):
+            if name in ("selfkept", "buoy", "karakeep"):
                 identity = planner_query("SELECT identity FROM users WHERE id=? AND role='planner'", [owner])[0][0]
                 if "@" not in identity:
                     raise ValueError
-                facts, ttl, ready = personal(name, d, identity)
+                if name == "karakeep":
+                    captures, ready = bookmarks(identity, source["connected"], datetime.now(ZONE))
+                    facts, ttl = [], TTL
+                else:
+                    facts, ttl, ready = personal(name, d, identity)
             else:
                 facts, ttl = readers[name](d, owner)
         except Exception as exc:
@@ -352,9 +404,20 @@ def main():
                     facts=[dict(day=day, code=code) for day, code in facts],
                 )
             )
+            status[name] = bool(ttl)
             print(name, "current" if ttl else "cleared")
         except Exception:
+            status[name] = False
             print(name, "update rejected")
+    try:
+        good = status.get("listener")
+        if good:
+            with readonly(BASE / "listener/data/listener.db") as c:
+                good = not c.execute("""SELECT 1 FROM chunks WHERE transcribed=0
+                    AND created_at<datetime('now','-15 minutes') LIMIT 1""").fetchone()
+        publish_health(bool(status) and all(status.values()), good)
+    except Exception:
+        print("chat status unavailable")
     try:
         photos(owner)
     except Exception as exc:

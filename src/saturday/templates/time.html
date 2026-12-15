@@ -11,7 +11,8 @@
       {% for b in upcoming %}{{ f.block_card(b, base, today, kinds) }}
       {% else %}<p>Start with a walk together, an uninterrupted morning or a date outside the house.</p>{% endfor %}
     </section>
-    <section class="card tinted">
+    {% include '_openings.html' %}
+    {% if not proposals %}<section class="card tinted">
       <h2>Make the most of an opening</h2>
       {% if guidance.free and guidance.light %}
       <p>Try a short walk together and bring a drink from home. Keep it close, free and easy to change.</p>
@@ -29,7 +30,7 @@
       </div>
       <p class="fine">Time here is private. Use a separate Saturday reservation if the outing planner should keep a whole date open.</p>
       <a class="mini" href="{{ base }}/today/routines#weekends">Review Saturdays →</a>
-    </section>
+    </section>{% endif %}
     <section class="card">
       <h2>Small gifts</h2>
       <p>Start with something they mentioned. A handmade gift or the story behind an old photo is free.</p>

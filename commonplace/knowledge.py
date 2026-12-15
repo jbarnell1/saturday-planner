@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 TOPICS = ("People", "Moments", "Milestones", "Sayings", "Adventures", "Preferences", "Gifts",
-          "Ideas", "Promises", "Conversations", "Home", "Prayer", "Review")
+          "Projects", "Belongings", "Ideas", "Promises", "Conversations", "Home", "Prayer", "Review")
 PROMISES = {
     "time": "Make space for her plans. Take the kids and handle the cleanup yourself.",
     "bedtime": "Take the lead on pajamas, teeth, stories and settling everyone down.",
@@ -60,6 +60,8 @@ SOURCES = {
     ),
     "selfkept": ("SelfKept", "Lighter day flag based on recent sleep scores or time asleep",
                  {"light": "Consider a lighter day"}),
+    "karakeep": ("Karakeep", "Review titles saved to a private Commonplace list in the last week. "
+                  "No page contents or browsing history.", {}),
     "buoy": ("Buoy", "Free ideas preference near the overall budget limit", {"free": "Prefer a free plan"}),
 }
 

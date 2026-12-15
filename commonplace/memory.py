@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS handled (
 """
 
 LABELS = {
+    "bookmark": "Saved idea",
     "moment": "Little moment",
     "preference": "Preference",
     "purchase": "Household purchase",
@@ -31,12 +32,16 @@ LABELS = {
 
 class Capture(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kind: Literal["moment", "preference", "purchase", "service"]
+    kind: Literal["moment", "preference", "purchase", "service", "bookmark"]
     day: date
     body: str = Field(default="", max_length=320)
     item: int | None = Field(default=None, gt=0, lt=2**63)
 
     def valid(self, source, today):
+        if self.kind == "bookmark":
+            return (source == "karakeep" and self.item is None and 0 < len(self.body) <= 240
+                    and "\x00" not in self.body and "://" not in self.body
+                    and today - timedelta(days=7) <= self.day <= today)
         if self.kind in ("moment", "preference"):
             return (source == "listener" and self.item is None and bool(self.body)
                     and "\x00" not in self.body and today - timedelta(days=1) <= self.day <= today)
@@ -90,7 +95,7 @@ def choices(c):
 
 def decide(c, item):
     # Lock source then draft in the same order as replacement and disconnect.
-    if item.source not in ("keeper", "listener") or not c.execute(
+    if item.source not in ("keeper", "listener", "karakeep") or not c.execute(
         "SELECT name FROM sources WHERE name=%s AND enabled AND expires>now() FOR UPDATE", (item.source,)
     ).fetchone():
         raise HTTPException(409, "Source unavailable")
@@ -100,7 +105,7 @@ def decide(c, item):
         raise HTTPException(409, "This suggestion has expired")
     c.execute("INSERT INTO handled VALUES (%s,now()+interval '32 days')", (item.id,))
     if item.action == "keep":
-        topic = {"moment": "Moments", "preference": "Preferences"}.get(draft["kind"], "Home")
+        topic = {"bookmark": "Ideas", "moment": "Moments", "preference": "Preferences"}.get(draft["kind"], "Home")
         title = item.title or LABELS[draft["kind"]]
         body = item.body or draft["body"]
         if "\x00" in title + body:

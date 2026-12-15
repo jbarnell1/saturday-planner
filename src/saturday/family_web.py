@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import Form, HTTPException, Request
 
-from . import care, commonplace, daily, day_context, family, routines
+from . import care, commonplace, daily, day_context, family, openings, routines
 
 
 def register(app, need, page, back):
@@ -135,7 +135,14 @@ def register(app, need, page, back):
         today = planner.today()
         rows = db.family_time(user["id"], date.min, date.max)
         upcoming = family.conflicts(db, [r for r in rows if r["day"] >= today.isoformat() and not r["finished"]])
-        care.clashes(upcoming, day_context.read(settings, user["id"], planner.now()))
+        context = day_context.read(settings, user["id"], planner.now())
+        care.clashes(upcoming, context)
+        proposals = openings.proposals(db, settings, user["id"], planner.now(), context)
+        if request.query_params.get("draft") and selected is None and source is None:
+            selected = next((p for p in proposals if p["kind"] == kind and p["day"] == day), None)
+            if not selected:
+                error = "That opening has changed. Check the calendar and choose a new time."
+                day = ""
         recent = [r for r in reversed(rows) if r["day"] < today.isoformat() or r["finished"]]
         return personal(
             request,
@@ -144,6 +151,7 @@ def register(app, need, page, back):
             selected=selected,
             upcoming=upcoming,
             recent=recent,
+            proposals=proposals,
             error=error,
             source=source,
             chosen=kind if kind in family.KINDS else "Date",
@@ -236,6 +244,7 @@ def register(app, need, page, back):
             request,
             "review.html",
             user,
+            proposals=openings.proposals(db, settings, owner, planner.now(), context),
             openings=care.weekly(this_week),
             solo_planned=any(b["kind"] == "Solo" and date.fromisoformat(b["day"]).weekday() == 5
                              for b in db.family_time(owner, today.replace(day=1), today + timedelta(days=30))

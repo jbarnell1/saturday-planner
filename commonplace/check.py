@@ -64,13 +64,14 @@ def check():
             assert len(api.home()["links"]) == 1 and api.export().body.startswith(b"PK")
             api.change(api.Change(action="forget", id=a["id"], version=1))
             assert not api.home()["links"]
-            conn.execute("INSERT INTO sources(name,enabled) VALUES ('saturday',true),('keeper',true)")
+            conn.execute("INSERT INTO sources(name,enabled) VALUES ('saturday',true),('keeper',true),('karakeep',true)")
             moment = api.memory.Moment(entry=1, day=api.today(), person="Alex", body="A moonlit walk")
             for _ in range(2):
                 api.memory.save_moment(conn, moment, api.today())
             assert len([n for n in api.home()["notes"] if n["origin"] == "saturday"]) == 1
             for source, draft in [
                 ("listener", api.memory.Capture(kind="moment", day=api.today(), body="A funny story")),
+                ("karakeep", api.memory.Capture(kind="bookmark", day=api.today(), body="A garden project")),
                 ("keeper", api.memory.Capture(kind="service", day=api.today(), item=23))
             ]:
                 rev = next(r["revision"] for r in api.feeds() if r["name"] == source)

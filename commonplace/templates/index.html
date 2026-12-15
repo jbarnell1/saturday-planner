@@ -54,8 +54,8 @@
         {% endif %}
       </section>
       <details class="card" id="imports" {% if library.captures|selectattr('source','equalto','listener')|list %}open{% endif %}>
-        <summary>From Listener &amp; Doc Keeper{% if library.captures %} · {{ library.captures|length }}{% endif %}</summary>
-        <p>Say “Save a memory…” or “Save a preference…” on your own. You have a day to keep it. Household purchases and upkeep appear for 30 days.</p>
+        <summary>Review before keeping{% if library.captures %} · {{ library.captures|length }}{% endif %}</summary>
+        <p>Say “Save a memory…” or “Save a preference…” on your own. You have a day to keep it. Household purchases and upkeep appear for 30 days. Private Karakeep titles expire after a week.</p>
         {% for row in library.captures %}
         <details class="cp-draft">
           <summary>{{ row.label }} · {{ row.day }}{% if row.item %} · #{{ row.item }}{% endif %}</summary>
@@ -63,7 +63,7 @@
           <form method="post" action="/" class="cp-form">
             <input type="hidden" name="source" value="{{ row.source }}">
             <input type="hidden" name="id" value="{{ row.id }}">
-            <label>Name or title<input name="title" maxlength="120" placeholder="{{ row.label }}"></label>
+            <label>Name or title<input name="title" maxlength="120" placeholder="{{ row.label }}" {% if row.kind == 'bookmark' %}value="{{ row.body[:120] }}"{% endif %}></label>
             <label>Details<textarea name="body" rows="3" maxlength="4000" placeholder="What would be useful to remember?">{{ row.body }}</textarea></label>
             <div class="cp-links"><button name="action" value="keep">Keep in library</button>
               <button class="link" name="action" value="discard">Dismiss</button></div>
@@ -133,6 +133,17 @@
           </details>
         {% endfor %}
       </section>{% endif %}
+      {% if library.patterns %}
+      <details class="card">
+        <summary>Recurring topics in your notes</summary>
+        <p>Based on links you made on separate days.</p>
+        {% for group in library.patterns %}
+          <h3><a href="#n-{{ group.node.id }}">{{ group.node.title }}</a> · {{ group.topic }}</h3>
+          <small>{{ group.count }} days · latest entries</small>
+          {% for ref in group.evidence %}<a class="cp-row" href="#n-{{ ref.id }}">{{ ref.day }} · {{ ref.title }}</a>{% endfor %}
+        {% endfor %}
+      </details>
+      {% endif %}
       <section class="card" id="week">
         <h2>This week</h2>
         <p>What made life easier for someone? What deserves another look?</p>
@@ -153,7 +164,7 @@
           <summary>{{ s.label }} · {{ 'Waiting for data' if s.fresh and s.ready is false else 'Current' if s.fresh else ('Unavailable' if s.enabled and s.stamp else 'Waiting' if s.enabled else 'Off') }}</summary>
           <p>{{ s.detail }}</p>
           {% if s.fresh and s.ready is false %}
-          <p>{{ 'Connected. Waiting for a single active primary budget with an allocation for this period.' if s.name == 'buoy' else 'Connected. Waiting for today’s sleep data and seven earlier days in the last two weeks.' }}</p>
+          <p>{{ 'Create a private top-level manual list called Commonplace in Karakeep. Save a link there to review its title here.' if s.name == 'karakeep' else 'Connected. Waiting for a single active primary budget with an allocation for this period.' if s.name == 'buoy' else 'Connected. Waiting for today’s sleep data and seven earlier days in the last two weeks.' }}</p>
           {% elif s.fresh %}<p>{{ count ~ ' current ' ~ ('item' if count == 1 else 'items') if count else 'Connected. Nothing to show right now.' }}</p>
           {% elif s.enabled and s.stamp %}<p>Previous information is hidden until the next successful check.</p>{% endif %}
           {% if s.stamp %}<small>Last check {{ s.stamp }}</small>{% endif %}

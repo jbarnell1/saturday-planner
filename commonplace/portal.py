@@ -115,6 +115,7 @@ def render(request, question=""):
     candidates = [n for n in notes.values() if not n.get("until_day") or n["until_day"] >= api.today()]
     for n in candidates:
         n["matches"] = recall.suggestions(n, candidates)
+    data["patterns"] = recall.patterns(candidates)
     return templates.TemplateResponse(
         request, "index.html", dict(library=data, by_id=notes, apps=source_links(),
                                     about=about if about and about["topic"] == "People" else None,

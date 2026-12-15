@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ profile.title if profile else 'Family' }} · {{ year or 'Journal' }} · Commonplace</title>
+<link rel="stylesheet" href="/static/commonplace.css">
+<link rel="stylesheet" href="/static/journal.css">
+<link rel="icon" href="/static/book.svg">
+</head>
+<body>
+<main class="cp journal {{ 'book' if book }}">
+<header>
+  <nav class="mast tools"><a href="/">← Commonplace</a><a href="/journal?person={{ person }}#add">New entry</a></nav>
+  <div class="folio">{{ 'Family album' if book else 'The family journal' }} · {{ year or 'All years' }}</div>
+  <h1>{{ profile.title if profile else 'Our stories' }}</h1>
+  {% if profile and profile.body and not book %}<p>{{ profile.body }}</p>{% endif %}
+  <nav class="people tools">
+    <a href="/journal" {% if not person %}aria-current="page"{% endif %}>Everyone</a>
+    {% for p in people %}<a href="/journal?person={{ p.id }}" {% if p.id == person %}aria-current="page"{% endif %}>{{ p.title }}</a>{% endfor %}
+    <a href="/journal?new=true#add">＋ Person</a>
+  </nav>
+</header>
+{% if not book %}
+<details class="card cp-new tools" id="add" {% if request.query_params.get("new") or not entries %}open{% endif %}>
+  <summary>Write a story or add a person</summary>
+  <form method="post" action="/journal" class="cp-form">
+    <div class="cp-pair"><label>Kind<select name="topic">{% for kind in stories %}<option>{{ kind }}</option>{% endfor %}<option value="People" {% if request.query_params.get("new") %}selected{% endif %}>Person</option></select></label>
+    <label>Date<input type="date" name="day" value="{{ today }}" max="{{ today }}" required></label></div>
+    <label>Title or name<input name="title" maxlength="120" required placeholder="What do you want to remember?"></label>
+    <label>Story<textarea name="body" rows="3" maxlength="4000" placeholder="A funny phrase, a first or an ordinary afternoon…"></textarea></label>
+    {% if people %}<div class="people">{% for p in people %}<label><input type="checkbox" name="people" value="{{ p.id }}" {% if p.id == person %}checked{% endif %}> {{ p.title }}</label>{% endfor %}</div>{% endif %}
+    <button>Keep privately</button>
+  </form>
+</details>
+{% if profile %}
+<section class="card"><div class="cp-row"><h2>Worth remembering</h2><a href="/#n-{{ person }}">Edit or connect</a></div>
+{% for n in details %}<a class="cp-row" href="/#n-{{ n.id }}"><span><small>{{ n.topic }}</small><br>{{ n.title }}</span></a>
+{% else %}<p>Connect preferences, prayer requests, gifts and conversations to this person in the library.</p>{% endfor %}
+<a href="/?about={{ person }}#new">＋ Add a detail</a></section>
+{% endif %}
+{% if anniversary %}<section class="anniversary card"><div class="folio">On this day</div>
+{% for n in anniversary %}<a href="/#n-{{ n.id }}">{{ n.day.year }} · {{ n.title }}</a>{% endfor %}</section>{% endif %}
+{% endif %}
+<nav class="years tools">
+  <select aria-label="Year" id="year">{% if not book %}<option value="">All years</option>{% endif %}{% for y in years %}<option {% if year == y %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+  {% if book %}<button id="print">Print or save PDF</button><a href="/journal?person={{ person }}">Back to stories</a>
+  {% else %}<a href="/journal?person={{ person }}&amp;year={{ year or years[0] }}&amp;book=true">Open {{ year or years[0] }} book →</a>{% endif %}
+</nav>
+{% for n in entries %}
+{% if loop.changed(n.day.strftime('%B %Y')) %}<h2 class="month">{{ n.day.strftime('%B %Y') }}</h2>{% endif %}
+<article class="story" id="j-{{ n.id }}">
+  {% if n.photo %}<img class="print" src="/journal/image/{{ n.id }}" alt="Photo for {{ n.title }}">{% endif %}
+  <div class="story-copy"><small>{{ n.day.strftime('%a, %b %d') }} · {{ n.topic }}</small>
+  <h3>{{ n.title }}</h3><p>{{ n.body }}</p>
+  {% if not book %}
+  <details class="tools"><summary>Photos &amp; details</summary>
+    <a href="/#n-{{ n.id }}">Edit or connect this story</a>
+    <label class="upload">Choose a photo<input type="file" accept="image/jpeg,image/png,image/webp" data-note="{{ n.id }}"></label>
+    <small role="status">The browser will save a smaller photo without the original metadata.</small>
+    <form method="post" action="/journal/photo" class="cp-links">
+      <input type="hidden" name="note" value="{{ n.id }}">
+      {% if n.photo %}<button class="link" name="action" value="remove">Remove photo</button>{% endif %}
+      {% if immich %}<button class="link" name="action" value="{{ 'stop' if n.discover else 'match' }}">{{ 'Stop matching' if n.discover else 'Find this day in Immich' }}</button>{% endif %}
+    </form>
+    {% if n.discover and immich %}
+    <small>Matching visible photos from your account every five minutes. Open one in Immich to view it. Only a photo you attach goes into the book.</small>
+    <div class="cp-links">{% for id in photos.get(n.id,[]) %}<a href="{{ immich.rstrip('/') }}/photos/{{ id }}" rel="noreferrer">Photo {{ loop.index }} ↗</a>{% else %}No matches yet.{% endfor %}</div>
+    {% endif %}
+  </details>
+  {% endif %}
+  </div>
+</article>
+{% else %}<section class="card"><h2>The first page is yours.</h2><p>A small thing someone said today is enough.</p></section>{% endfor %}
+</main>
+<script defer src="/static/journal.js"></script>
+</body></html>

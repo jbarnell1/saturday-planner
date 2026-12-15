@@ -5,7 +5,8 @@ import zipfile
 from collections import defaultdict
 from datetime import timedelta
 
-TOPICS = ("People", "Moments", "Preferences", "Ideas", "Promises", "Home", "Prayer", "Review")
+TOPICS = ("People", "Moments", "Milestones", "Sayings", "Adventures", "Preferences", "Gifts",
+          "Ideas", "Promises", "Conversations", "Home", "Prayer", "Review")
 PROMISES = {
     "time": "Make space for her plans. Take the kids and handle the cleanup yourself.",
     "bedtime": "Take the lead on pajamas, teeth, stories and settling everyone down.",

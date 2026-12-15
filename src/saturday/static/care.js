@@ -17,7 +17,7 @@
   async function refresh() {
     const card = document.querySelector("#idea[data-guided]");
     if (!card || document.hidden || updating || Date.now() - checked < 60000) return;
-    if (card.contains(document.activeElement)) return;
+    if (card.querySelector("details[open]") || card.contains(document.activeElement)) return;
     updating = true;
     try {
       const result = await fetch(document.body.dataset.base + "/today", {
@@ -27,7 +27,7 @@
       const page = new DOMParser().parseFromString(await result.text(), "text/html");
       const next = page.querySelector("#idea[data-guided]");
       if (!next) throw new Error();
-      if (!card.contains(document.activeElement)) {
+      if (!card.querySelector("details[open]") && !card.contains(document.activeElement)) {
         if (!card.isEqualNode(next)) card.replaceWith(next);
         checked = Date.now();
       }

@@ -78,6 +78,7 @@
   <div class="block-copy">
     <small>{{ kinds[b.kind] }} · {{ b.at }} to {{ b.until }}</small>
     <h3>{{ b.title }}{% if b.finished %} ✓{% endif %}</h3>
+    {% if b.calendar_clash and not b.finished %}<p class="warn-text">Overlaps a calendar event. Check the timing on Skylight.</p>{% endif %}
     {% if b.clash and not b.finished %}<p class="warn-text">Overlaps a planned outing. Check both times.</p>{% endif %}
     {% if b.coverage != "Not needed" %}
     <span class="tag {{ 'waiting' if b.coverage == 'Needed' else '' }}">{{ 'Arrange childcare' if b.coverage == 'Needed' else 'Childcare confirmed' if b.coverage == 'Confirmed' else b.coverage }}{% if b.helper %} · {{ b.helper }}{% endif %}</span>

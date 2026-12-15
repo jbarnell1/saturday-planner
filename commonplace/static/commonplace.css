@@ -46,3 +46,4 @@ summary {list-style:none}
 .cp [hidden] {display:none}
 .cp #cp-find {margin-bottom:1rem}
 @media(min-width:800px){.cp-grid{grid-template-columns:minmax(0,1.5fr) minmax(17rem,1fr);gap:1.5rem}}
+.cp input[type="checkbox"] { width: auto; }

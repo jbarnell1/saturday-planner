@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from . import api, memory, recall
+from . import api, journal, memory, recall
 from .knowledge import SOURCES
 
 ROOT = Path(__file__).parent
@@ -68,7 +68,7 @@ def health():
 def source_links():
     """Only fixed operator-configured destinations. Never put facts or note data in a URL."""
     links = {}
-    for key in SOURCES:
+    for key in (*SOURCES, "immich"):
         url = os.getenv(f"CP_{key.upper()}_URL", "").strip()
         try:
             parsed = urlsplit(url)
@@ -79,6 +79,9 @@ def source_links():
         except ValueError:
             continue
     return links
+
+
+journal.register(portal, templates, source_links)
 
 
 @portal.get("/")
@@ -108,8 +111,13 @@ def render(request, question=""):
         a, b = edge["a"], edge["b"]
         notes[a]["related"].append(b)
         notes[b]["related"].append(a)
+    about = notes.get(request.query_params.get("about"))
+    candidates = [n for n in notes.values() if not n.get("until_day") or n["until_day"] >= api.today()]
+    for n in candidates:
+        n["matches"] = recall.suggestions(n, candidates)
     return templates.TemplateResponse(
         request, "index.html", dict(library=data, by_id=notes, apps=source_links(),
+                                    about=about if about and about["topic"] == "People" else None,
                                     answer=answer, matches=matches, question=question)
     )
 
@@ -125,6 +133,8 @@ def change(
     body: str = Form(""),
     topic: str = Form(""),
     due: str = Form(""),
+    until_day: str = Form(""),
+    inspire: bool = Form(False),
 ):
     try:
         item = api.Change(
@@ -137,6 +147,8 @@ def change(
             body=body,
             topic=topic,
             due=due or None,
+            until_day=until_day or None,
+            inspire=inspire,
         )
     except ValidationError as exc:
         raise HTTPException(422, "Invalid fields") from exc

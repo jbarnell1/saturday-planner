@@ -11,7 +11,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import memory
+from . import guide, journal, memory
 from .knowledge import SOURCES, TOPICS, brief, vault
 
 zone = ZoneInfo(os.environ.get("CP_ZONE", "America/Chicago"))
@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS links (
  primary key(a,b), check(a<b));
 CREATE TABLE IF NOT EXISTS pause (day date primary key);
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS ready boolean;
-""" + memory.SCHEMA
+""" + memory.SCHEMA + journal.SCHEMA
 
 
 def db():
@@ -90,12 +90,38 @@ class Change(Strict):
     body: str = Field(default="", max_length=4000)
     topic: str = ""
     due: date | None = None
+    until_day: date | None = None
+    inspire: bool = False
 
 
 @app.get("/health")
 def health():
     with db() as c:
         c.execute("SELECT 1")
+    return {"ok": True}
+
+
+class PhotoResults(Strict):
+    day: date
+    assets: list[UUID] = Field(max_length=8)
+
+
+@app.get("/v1/photos", dependencies=[Depends(feed)])
+def photo_dates():
+    with db() as c:
+        c.execute("DELETE FROM photo_links WHERE expires<=now()")
+        return [r["day"] for r in c.execute("SELECT DISTINCT day FROM notes WHERE discover ORDER BY day DESC")]
+
+
+@app.post("/v1/photos", dependencies=[Depends(feed)])
+def link_photos(results: list[PhotoResults]):
+    with db() as c:
+        for row in results:
+            notes = c.execute("SELECT id FROM notes WHERE discover AND day=%s FOR UPDATE", (row.day,)).fetchall()
+            for note in notes:
+                c.execute("DELETE FROM photo_links WHERE note=%s", (note["id"],))
+                for asset in set(row.assets):
+                    c.execute("INSERT INTO photo_links VALUES(%s,%s,now()+interval '12 minutes')", (note["id"], asset))
     return {"ok": True}
 
 
@@ -149,12 +175,14 @@ def summary():
         d = today()
         rows, paused, tip = context(c, d)
         signals = {(r["source"], r["code"]) for r in rows if r["day"] == d and not paused}
-        return dict(tip=tip, paused=paused, free=("buoy", "free") in signals, light=("selfkept", "light") in signals)
+        return dict(tip=tip, paused=paused, free=("buoy", "free") in signals, light=("selfkept", "light") in signals,
+                    guide=None if paused else guide.current(c, rows, datetime.now(zone)))
 
 
 def graph(c):
     notes = c.execute(
-        "SELECT id::text,day,topic,title,body,due,version,origin,item FROM notes ORDER BY day DESC,id"
+        "SELECT id::text,day,topic,title,body,due,version,origin,item,until_day,inspire,discover,"
+        "EXISTS (SELECT FROM photos WHERE note=notes.id) AS photo FROM notes ORDER BY day DESC,id"
     ).fetchall()
     links = c.execute("SELECT a::text,b::text FROM links").fetchall()
     return notes, links
@@ -225,19 +253,30 @@ def change(item: Change):
                 c.execute("DELETE FROM pause WHERE day=%s", (d,))
         elif action == "save":
             require(item.topic in TOPICS and item.title and "\x00" not in item.title + item.body)
-            values = (item.topic, item.title, item.body, item.due)
+            values = (item.topic, item.title, item.body, item.due, item.until_day, item.inspire)
             if item.id:
                 require(
                     c.execute(
-                        """UPDATE notes SET topic=%s,title=%s,body=%s,due=%s,version=version+1
+                        """UPDATE notes SET topic=%s,title=%s,body=%s,due=%s,until_day=%s,inspire=%s,
+                        discover=discover AND %s,version=version+1
                     WHERE id=%s AND version=%s""",
-                        (*values, item.id, item.version),
+                        (*values, item.topic in journal.STORIES, item.id, item.version),
                     ).rowcount
                 )
+                if item.topic not in journal.STORIES:
+                    if c.execute("SELECT 1 FROM photos WHERE note=%s", (item.id,)).fetchone():
+                        raise HTTPException(409, "Remove the journal photo before changing this topic.")
+                    c.execute("DELETE FROM photo_links WHERE note=%s", (item.id,))
             else:
+                key = uuid4()
                 c.execute(
-                    "INSERT INTO notes(id,day,topic,title,body,due) VALUES (%s,%s,%s,%s,%s,%s)", (uuid4(), d, *values)
+                    "INSERT INTO notes(id,day,topic,title,body,due,until_day,inspire) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)", (key, d, *values)
                 )
+                if item.other:
+                    require(c.execute("SELECT id FROM notes WHERE id=%s AND topic='People' FOR SHARE",
+                                      (item.other,)).fetchone())
+                    c.execute("INSERT INTO links VALUES (%s,%s)", tuple(sorted((key, item.other))))
         elif action == "forget":
             require(c.execute("DELETE FROM notes WHERE id=%s AND version=%s", (item.id, item.version)).rowcount)
         elif action in ("link", "unlink"):

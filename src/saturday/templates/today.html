@@ -2,8 +2,8 @@
 {% import "_family.html" as f %}
 {% block title %}Today · Saturday Planner{% endblock %}
 {% block body_class %}today{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}-care2">
-{% if guided %}<script src="{{ base }}/static/care.js?v={{ version }}-care2" defer></script>{% endif %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}-guide1">
+{% if guided %}<script src="{{ base }}/static/care.js?v={{ version }}-guide1" defer></script>{% endif %}{% endblock %}
 {% macro row(item, future=false) %}
 {% set done = item.done_on == today.isoformat() %}
 {% set url = base ~ "/today/items/" ~ item.id %}
@@ -65,7 +65,17 @@
       <button class="btn ghost" name="period" value="{{ today }}:{{ slot.name }}">I’ve got this</button>
       <a class="another" href="{{ base }}/today?gesture={{ gesture }}&amp;audience={{ audience }}#idea">More ideas ↗</a>
     </form>
-    <small class="quiet-caption">One idea for now. It will clear on its own.</small>
+    <details class="idea-feedback">
+      <summary>Already handled or doesn’t fit?</summary>
+      <form method="post" action="{{ base }}/today/feedback">
+        <input type="hidden" name="key" value="{{ invitation.key }}">
+        <input type="hidden" name="period" value="{{ today }}:{{ slot.name }}">
+        <button class="mini" name="action" value="handled">Handled today</button>
+        <button class="mini" name="action" value="wrong">Hide for two weeks</button>
+        <button class="mini" name="action" value="never">Hide this idea</button>
+      </form>
+      <small>Ideas clear on their own. Hiding one leaves tasks and scheduled reminders alone.</small>
+    </details>
     {% else %}
     <span class="eyebrow care-source">A little space</span>
     <h2>Enjoy the moment.</h2>
@@ -75,6 +85,9 @@
       {% if slot_quiet and not paused %}<button class="mini" name="period" value="">Resume ideas</button>{% endif %}
     </form>
     {% endif %}
+    {% if has_feedback %}<form method="post" action="{{ base }}/today/feedback">
+      <button class="mini" name="action" value="reset">Restore hidden ideas</button>
+    </form>{% endif %}
     {% else %}
     {% if personalized %}<a class="mini" href="{{ base }}/today">← Back to this moment</a>{% endif %}
     <nav class="audience" aria-label="Who is this for?">

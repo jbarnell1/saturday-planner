@@ -1,13 +1,13 @@
 """Run with python -m commonplace.check in the library image. Isolated transaction, no real records."""
 
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from . import api
+from . import api, guide, journal
 
 
 def check():
@@ -83,6 +83,25 @@ def check():
                 update.revision += 1
                 api.replace(update)
                 assert not api.home()["captures"]
+            now = datetime.now(api.zone).replace(hour=10)
+            api.change(api.Change(action="save", title="A story", topic="Sayings", inspire=True))
+            [story] = [n for n in api.home()["notes"] if n["inspire"]]
+            key = story["id"]
+            conn.execute("UPDATE notes SET discover=true WHERE id=%s", (key,))
+            assert api.photo_dates() == [api.today()]
+            api.link_photos([api.PhotoResults(day=api.today(), assets=[key])])
+            conn.execute("INSERT INTO photos VALUES(%s,%s)", (key, b"test"))
+            assert conn.execute("SELECT count(*) AS n FROM photo_links").fetchone()["n"] == 1
+            assert journal.arrange(api.home())["entries"][0]
+            digest, _, invited = guide.inputs(conn, [], now)
+            assert len(invited) == 1
+            conn.execute("INSERT INTO guidance VALUES(true,%s,%s,now()+interval '5 minutes')", (digest, "note-"+key))
+            assert guide.current(conn, [], now)["note"] == key
+            conn.execute("UPDATE notes SET until_day=%s WHERE id=%s", (api.today()-timedelta(days=1), key))
+            assert not guide.current(conn, [], now)
+            api.change(api.Change(action="forget", id=key, version=1))
+            for table in ("photos", "photo_links"):
+                assert conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"] == 0
             api.change(api.Change(action="revoke", source="saturday"))
             try:
                 api.memory.save_moment(conn, moment, api.today())

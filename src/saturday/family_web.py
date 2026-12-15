@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import Form, HTTPException, Request
 
-from . import care, commonplace, daily, family, routines
+from . import care, commonplace, daily, day_context, family, routines
 
 
 def register(app, need, page, back):
@@ -135,6 +135,7 @@ def register(app, need, page, back):
         today = planner.today()
         rows = db.family_time(user["id"], date.min, date.max)
         upcoming = family.conflicts(db, [r for r in rows if r["day"] >= today.isoformat() and not r["finished"]])
+        care.clashes(upcoming, day_context.read(settings, user["id"], planner.now()))
         recent = [r for r in reversed(rows) if r["day"] < today.isoformat() or r["finished"]]
         return personal(
             request,
@@ -223,7 +224,12 @@ def register(app, need, page, back):
         user = need(request, planner_only=True)
         owner = user["id"]
         today = planner.today()
+        start = today - timedelta(days=6)
+        past = db.family_time(owner, start, today)
         this_week = db.family_time(owner, today, today + timedelta(days=6))
+        context = day_context.read(settings, owner, planner.now())
+        upcoming = [r for r in this_week if not r["finished"]]
+        care.clashes(family.conflicts(db, upcoming), context)
         rows = db.routines(owner)
         recent = db.notebook(owner)
         return personal(
@@ -234,7 +240,12 @@ def register(app, need, page, back):
             solo_planned=any(b["kind"] == "Solo" and date.fromisoformat(b["day"]).weekday() == 5
                              for b in db.family_time(owner, today.replace(day=1), today + timedelta(days=30))
                              if b["day"][:7] == today.isoformat()[:7]),
-            upcoming=this_week,
+            upcoming=upcoming,
+            confirmed=[r for r in past if r["finished"]],
+            uncertain=[r for r in past if not r["finished"] and r["day"] < str(today)],
+            meals=[d["day"].strftime("%a") for d in (context or {}).get("days", [])
+                   for m in d["meals"] if m["slot"].casefold() in ("supper", "dinner")],
+            connected=commonplace.enabled(settings, user),
             needs=[r for r in this_week if r["coverage"] == "Needed" and not r["finished"]],
             unclaimed=[r for r in rows if not r["mine"]],
             agenda=routines.agenda(rows, today),

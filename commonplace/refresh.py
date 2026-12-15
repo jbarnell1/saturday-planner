@@ -26,13 +26,13 @@ class Local(http.client.HTTPConnection):
         self.sock.connect(str(ROOT / "run/api.sock"))
 
 
-def request(data=None):
+def request(data=None, path="/v1/feeds"):
     with closing(Local("localhost")) as conn:
         key = (ROOT / "private/feeds").read_text().strip()
         conn.request(
-            "POST" if data else "GET",
-            "/v1/feeds",
-            json.dumps(data) if data else None,
+            "POST" if data is not None else "GET",
+            path,
+            json.dumps(data) if data is not None else None,
             {"Content-Type": "application/json", "Authorization": "Bearer " + key},
         )
         response = conn.getresponse()
@@ -211,6 +211,34 @@ print(json.dumps(rows.fetchall()))
     return [dict(day=day, kind=kind, item=item) for day, kind, item in json.loads(result)]
 
 
+def photos(owner):
+    """Return short-lived links to visible timeline images for explicitly requested days."""
+    dates = [datetime.fromisoformat(v).date().isoformat() for v in request(path="/v1/photos")]
+    if not dates:
+        return
+    identity = planner_query("SELECT identity FROM users WHERE id=? AND role='planner'", [owner])[0][0]
+    if "@" not in identity:
+        return
+    email = "lower(convert_from(decode('" + identity.encode().hex() + "','hex'),'UTF8'))"
+    for start in range(0, len(dates), 100):
+        batch = dates[start:start+100]
+        days = ",".join("date '" + day + "'" for day in batch)
+        sql = f"""BEGIN READ ONLY; SET LOCAL statement_timeout='5s';
+        WITH u AS (SELECT id FROM "user" WHERE lower(email)={email} AND "deletedAt" IS NULL),
+        matches AS (SELECT "localDateTime"::date AS day,id,
+        row_number() OVER(PARTITION BY "localDateTime"::date ORDER BY "isFavorite" DESC,"localDateTime",id) AS pos
+        FROM asset WHERE "ownerId"=(SELECT id FROM u) AND "deletedAt" IS NULL AND NOT "isOffline"
+        AND visibility='timeline' AND status='active' AND type='IMAGE' AND "localDateTime"::date IN ({days}))
+        SELECT day,id FROM matches WHERE pos<=8; ROLLBACK;"""
+        output = run(["immich_postgres", "sh", "-c",
+                      'exec psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atq -v ON_ERROR_STOP=1'], sql)
+        found = {day: [] for day in batch}
+        for line in output.splitlines():
+            day, asset = line.split("|")
+            found[day].append(asset)
+        request([dict(day=day, assets=ids) for day, ids in found.items()], "/v1/photos")
+
+
 def personal(name, d, identity):
     email = "lower(convert_from(decode('" + identity.encode().hex() + "','hex'),'UTF8'))"
     if name == "selfkept":
@@ -220,6 +248,8 @@ def personal(name, d, identity):
         WITH u AS (SELECT person_id FROM user_account WHERE lower(email)={email}),
         scores AS (SELECT day,value FROM daily_summary JOIN u USING(person_id)
           WHERE metric_key='oura_sleep_score' AND day BETWEEN date '{d}'-14 AND date '{d}' AND value IS NOT NULL),
+        recovery AS (SELECT day,value FROM daily_summary JOIN u USING(person_id)
+          WHERE metric_key='oura_readiness' AND day BETWEEN date '{d}'-14 AND date '{d}' AND value IS NOT NULL),
         nights AS (SELECT date '{d}'-n AS day FROM generate_series(0,14) n),
         windows AS (SELECT day,(day-1+time '18:00') AT TIME ZONE '{ZONE.key}' AS first,
           (day+time '12:00') AT TIME ZONE '{ZONE.key}' AS last FROM nights),
@@ -233,6 +263,8 @@ def personal(name, d, identity):
           avg(slept) FILTER (WHERE day<'{d}') AS baseline, max(slept) FILTER (WHERE day='{d}') AS latest
           FROM totals)
         SELECT CASE WHEN (SELECT count(*) FROM u)<>1 THEN 'unknown'
+          WHEN (SELECT count(distinct day) FILTER(WHERE day<'{d}')>=7 AND
+            max(value) FILTER(WHERE day='{d}') < avg(value) FILTER(WHERE day<'{d}')-10 FROM recovery) THEN 'yes'
           WHEN count(distinct day) FILTER (WHERE day<'{d}')>=7 AND count(*) FILTER (WHERE day='{d}')>0
             THEN CASE WHEN max(value) FILTER (WHERE day='{d}') < avg(value) FILTER (WHERE day<'{d}')-10
                  THEN 'yes' ELSE 'no' END
@@ -304,6 +336,10 @@ def main():
             print(name, "current" if ttl else "cleared")
         except Exception:
             print(name, "update rejected")
+    try:
+        photos(owner)
+    except Exception as exc:
+        print("photo matching unavailable", type(exc).__name__)
 
 
 if __name__ == "__main__":

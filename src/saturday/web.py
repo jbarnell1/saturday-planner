@@ -327,8 +327,12 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         library = commonplace.summary(settings, user)
         invitation = care.focus(now, due, blocks, follow, household, library, (title, detail),
                                 care.quiet(db, user["id"], now), settings.pickup_week) if guided else None
+        if guided:
+            invitation = care.tailor(db, user["id"], now, invitation)
+            care.clashes(blocks, household)
         return page(
-            request, "today.html", user, slot=slot, title=title, detail=detail,
+            request, "today.html",  user, slot=slot, title=title, detail=detail,
+            has_feedback=guided and bool(care.preferences(db, user["id"], now)),
             next_idea=(idea + 1) % len(daily.IDEAS[gesture][audience]), verse=verse,
             practice=daily.PRACTICE[verse.reference], follow=follow,
             household_day=household, library=library, guided=guided, invitation=invitation,
@@ -351,6 +355,20 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
             to_wrap=planner.needs_wrap_up(),
             setup_left=any(s["needed"] and not s["done"] for s in setup_mod.progress(db, settings, planner.rules())),
         )
+
+    @app.post("/today/feedback")
+    def idea_feedback(request: Request, action: str = Form(...), key: str = Form(""), period: str = Form("")):
+        owner = need(request, planner_only=True)["id"]
+        if not care.enabled(settings, owner) or request.headers.get("sec-fetch-site") != "same-origin":
+            raise HTTPException(403)
+        now = planner.now()
+        if action == "reset":
+            care.feedback(db, owner, now, action, "")
+        elif period == f"{now.date()}:{daily.current_slot(now).name}":
+            selected = care.live_idea(db, settings, now)
+            if selected and selected["key"] == key:
+                care.feedback(db, owner, now, action, key)
+        return back(request, "/today")
 
     @app.post("/today/quiet")
     def quiet_invitation(request: Request, period: str = Form("")):

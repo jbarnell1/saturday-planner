@@ -78,8 +78,9 @@ class Jobs:
         if self.db.meta("reference_only") != "yes" and not self.notifier.settings.care_enabled:
             body = (f"{verse.text} ({verse.reference}, WEB)\n\n{daily.PRACTICE[verse.reference]}"
                     f"\n\n{title}. {detail}")
+        review = self.notifier.settings.care_enabled and day.weekday() == 6 and slot.name == "Evening"
         self.notifier.send("daily", f"{slot.name} reflection", body,
-                           path="/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
+                           path="/review" if review else "/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
         return verse.reference
 
     # --- the jobs -----------------------------------------------------------------------------

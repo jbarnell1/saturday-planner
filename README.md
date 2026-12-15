@@ -54,7 +54,14 @@ is unavailable the rules engine plans alone.
   notebook reminders, the private schedule and optional Commonplace brief. Routine matching
   uses English titles such as “Pick up the kids” and “Friday laundry”. Renaming a routine
   can remove its suggestion. The full list and idea browser remain available.
-  Quieting a slot never completes a task. Daily pushes contain only a WEB reference.
+  Quieting a slot never completes a task. Hide a suggestion for today, two weeks or
+  until you restore it. Saturday keeps a digest and expiry for each hidden idea.
+  The timed selection has priority over optional [local suggestions](commonplace/README.md).
+  Weekly review separates completed time from unconfirmed plans. Calendar overlaps
+  are shown on the private time page. Meal names stay on Today.
+  Daily pushes contain only a WEB reference. The Sunday evening link opens weekly review.
+  Within 30 minutes of a scheduled personal alert the general nudge stays quiet.
+  Outing wrap-ups, inbox digests and monthly summaries stay in the app in guided mode.
   Afternoon alerts skip quiet calendars with no timely reason. Personal reminders stay
   generic and never add to the unread count. Everyone on a configured topic can see the
   notification timing. Leave the daily topic unset for in-app readings only.

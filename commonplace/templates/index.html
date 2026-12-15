@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#233e3b">
+  <title>Commonplace</title>
+  <link rel="icon" href="/static/book.svg">
+  <link rel="manifest" href="/static/app.webmanifest">
+  <link rel="stylesheet" href="/static/commonplace.css">
+</head>
+<body>
+{% macro keeper_item(id) %}
+  {% if id and apps.keeper %}<a href="{{ apps.keeper.rstrip('/') }}/things/{{ id }}" rel="noreferrer">View item in Doc Keeper ↗</a>{% endif %}
+{% endmacro %}
+{% macro editor(n) %}
+<form method="post" action="/" class="cp-form">
+  {% if n %}<input type="hidden" name="id" value="{{ n.id }}"><input type="hidden" name="version" value="{{ n.version }}">{% endif %}
+  <label>What do you want to remember?<input required maxlength="120" name="title" value="{{ n.title if n else '' }}" placeholder="An idea for a quiet afternoon"></label>
+  <label>Details<textarea name="body" maxlength="4000" rows="3">{{ n.body if n else '' }}</textarea></label>
+  {% if not n and about %}<input type="hidden" name="other" value="{{ about.id }}"><small>Connected to {{ about.title }}</small>{% endif %}
+  <div class="cp-pair">
+    <label>Topic<select name="topic">{% for t in library.topics %}<option {% if n and t==n.topic %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+    <label>Follow up here<input name="due" type="date" value="{{ n.due if n and n.due else '' }}"></label>
+  </div>
+  <details><summary>Timing &amp; Saturday suggestions</summary>
+    <label>Relevant through<input type="date" name="until_day" value="{{ n.until_day if n and n.until_day else '' }}"></label>
+    <label><input name="inspire" type="checkbox" value="true" {% if n and n.inspire %}checked{% endif %}> Allow the local agent to consider this note and show its title on my private Today page.</label>
+    <p>After this date it stays in your library and drops out of suggestions and answers.</p>
+  </details>
+  <button name="action" value="save">Save privately</button>
+</form>
+{% endmacro %}
+<main class="cp">
+  <header class="cp-head">
+    <div class="mast"><img src="/static/book.svg" alt="" width="42" height="42">Private library <time>{{ library.today }}</time></div>
+    <h1>Commonplace</h1>
+    <p>People, preferences and the little things you want to keep.</p>
+    <div class="cp-links"><a href="/journal">People &amp; journal</a><a href="#notes">Notes · {{ library.notes|length }}</a><a href="#week">This week</a><a href="#sources">Sources · {{ library.sources|selectattr('fresh')|list|length }}/{{ library.sources|length }} current</a></div>
+  </header>
+  <div class="cp-grid">
+    <div>
+      <section class="card cp-ask" id="ask">
+        <h2>Ask your library</h2>
+        <form class="cp-form" method="post" action="/ask#ask">
+          <input type="text" name="question" required minlength="2" maxlength="400" autocomplete="off" aria-label="Question" value="{{ question }}" placeholder="What do I know about…">
+          <button>Ask locally</button>
+        </form>
+        <small>Your private GPU searches current notes and signals by meaning. Drafts and photos stay out. Questions aren’t saved here.</small>
+        {% if answer %}
+          <p class="cp-answer">{{ answer }}</p>
+          {% for r in matches %}<a href="{{ r.anchor }}" class="cp-row">{{ r.label }} <small>{{ r.day }}</small></a>{% endfor %}
+          <a href="/">Clear answer</a>
+        {% endif %}
+      </section>
+      <details class="card" id="imports" {% if library.captures|selectattr('source','equalto','listener')|list %}open{% endif %}>
+        <summary>Review before keeping{% if library.captures %} · {{ library.captures|length }}{% endif %}</summary>
+        <p>Say “Save a memory…” or “Save a preference…” on your own. You have a day to keep it. Household purchases and upkeep appear for 30 days. Private Karakeep titles expire after a week.</p>
+        {% for row in library.captures %}
+        <details class="cp-draft">
+          <summary>{{ row.label }} · {{ row.day }}{% if row.item %} · #{{ row.item }}{% endif %}</summary>
+          {{ keeper_item(row.item) }}
+          <form method="post" action="/" class="cp-form">
+            <input type="hidden" name="source" value="{{ row.source }}">
+            <input type="hidden" name="id" value="{{ row.id }}">
+            <label>Name or title<input name="title" maxlength="120" placeholder="{{ row.label }}" {% if row.kind == 'bookmark' %}value="{{ row.body[:120] }}"{% endif %}></label>
+            <label>Details<textarea name="body" rows="3" maxlength="4000" placeholder="What would be useful to remember?">{{ row.body }}</textarea></label>
+            <div class="cp-links"><button name="action" value="keep">Keep in library</button>
+              <button class="link" name="action" value="discard">Dismiss</button></div>
+          </form>
+        </details>
+        {% else %}<small>Nothing waiting. You can leave this closed.</small>{% endfor %}
+      </details>
+      <details class="card cp-new" id="new" {% if about %}open{% endif %}><summary>＋ Keep a thought</summary>{{ editor(none) }}</details>
+      <section id="notes">
+        <h2>Your notes</h2>
+        {% if library.notes %}<label>Search notes<input type="search" id="cp-find" placeholder="Find a person, topic or detail"></label>{% endif %}
+        <p id="cp-empty" {% if library.notes %}hidden{% endif %}>No notes here yet. Only things you choose to save appear here.</p>
+        {% for n in library.notes %}
+        <article class="card cp-note" id="n-{{ n.id }}">
+          <div class="cp-text">
+            <small>{{ n.topic }} · {{ n.day }}{% if n.origin %} · {{ 'Doc Keeper' if n.origin == 'keeper' else n.origin|capitalize }}{% endif %}</small><h3>{{ n.title }}</h3>
+            {% if n.body %}<p>{{ n.body }}</p>{% endif %}
+          </div>
+          {{ keeper_item(n.item) }}
+          {% if n.topic == 'People' %}<a href="/journal?person={{ n.id }}">Open personal timeline →</a>{% endif %}
+          {% if n.until_day and n.until_day.isoformat() < library.today %}<small>Archived from suggestions</small>{% endif %}
+          {% if n.due and (not n.until_day or n.until_day.isoformat() >= library.today) %}<p class="cp-flag">Follow up {{ n.due }}</p>{% endif %}
+          {% for key in n.related %}
+          <form class="cp-row" method="post">
+            <input type="hidden" name="id" value="{{ n.id }}"><input type="hidden" name="other" value="{{ key }}">
+            <a href="#n-{{ key }}">↗ {{ by_id[key].title }}</a><button class="link" name="action" value="unlink">Unlink</button>
+          </form>
+          {% endfor %}
+          <details><summary>Edit or connect</summary>
+            {% for k, reason in n.matches %}
+            <form method="post" action="/" class="cp-row">
+              <input type="hidden" name="id" value="{{ n.id }}"><input type="hidden" name="other" value="{{ k }}">
+              <a href="#n-{{ k }}">{{ reason }} · {{ by_id[k].title }}</a><button class="link" name="action" value="link">Connect</button>
+            </form>
+            {% endfor %}
+            {{ editor(n) }}
+            {% if library.notes|length > n.related|length + 1 %}
+            <form method="post" action="/" class="cp-form">
+              <input type="hidden" name="id" value="{{ n.id }}">
+              <label>Related note<select name="other">{% for m in library.notes if n.id!=m.id and m.id not in n.related %}<option value="{{ m.id }}">{{ m.title }} · {{ m.day }}</option>{% endfor %}</select></label>
+              <button name="action" value="link">Link both notes</button>
+            </form>
+            {% endif %}
+            <details><summary>Forget this note</summary><form method="post" action="/">
+              <input type="hidden" name="id" value="{{ n.id }}"><input type="hidden" name="version" value="{{ n.version }}">
+              <button name="action" value="forget">Permanently delete note and links</button>
+            </form></details>
+          </details>
+        </article>
+        {% endfor %}
+      </section>
+    </div>
+    <aside>
+      <section class="card">
+        <span class="eyebrow">For today</span>
+        {% if library.tip %}<p>{{ library.tip.message }}</p><small>{{ library.tip.why }}</small>{% else %}<p>{{ 'Suggestions paused for today.' if library.paused else 'Nothing needs a nudge right now.' }}</p>{% endif %}
+        <form method="post" action="/"><button class="link" name="action" value="{{ 'resume' if library.paused else 'pause' }}">{{ 'Resume' if library.paused else 'Pause context tips today' }}</button></form>
+        {% for n in library.notes if n.due and n.due <= library.today and (not n.until_day or n.until_day.isoformat() >= library.today) %}<a class="cp-row" href="#n-{{ n.id }}">Follow up · {{ n.title }}</a>{% endfor %}
+      </section>
+      {% set history = library.notes|selectattr("item")|list %}
+      {% if history %}<section class="card" id="maintenance">
+        <h2>Home &amp; maintenance</h2>
+        {% for item, entries in history|groupby("item") %}
+          <details><summary>Item #{{ item }} · {{ entries[0].title }}</summary>
+            {{ keeper_item(item) }}
+            {% for n in entries %}<a class="cp-row" href="#n-{{ n.id }}">{{ n.day }} · {{ n.title }}</a>{% endfor %}
+          </details>
+        {% endfor %}
+      </section>{% endif %}
+      {% if library.patterns %}
+      <details class="card">
+        <summary>Recurring topics in your notes</summary>
+        <p>Based on links you made on separate days.</p>
+        {% for group in library.patterns %}
+          <h3><a href="#n-{{ group.node.id }}">{{ group.node.title }}</a> · {{ group.topic }}</h3>
+          <small>{{ group.count }} days · latest entries</small>
+          {% for ref in group.evidence %}<a class="cp-row" href="#n-{{ ref.id }}">{{ ref.day }} · {{ ref.title }}</a>{% endfor %}
+        {% endfor %}
+      </details>
+      {% endif %}
+      <section class="card" id="week">
+        <h2>This week</h2>
+        <p>What made life easier for someone? What deserves another look?</p>
+        {% for n in library.notes if n.day >= library.week %}<a class="cp-row" href="#n-{{ n.id }}">{{ n.title }} <small>{{ n.day[5:] }}</small></a>{% endfor %}
+        <h3>Coming up</h3>
+        {% for r in library.rows %}
+        <div class="cp-row">
+          <span>{{ r.label }}<br><small>{% if r.source in apps %}<a href="{{ apps[r.source] }}" rel="noreferrer">{{ r.origin }} ↗</a>{% else %}{{ r.origin }}{% endif %}</small></span>
+          <small>{{ r.day[5:] }}</small>
+        </div>
+        {% else %}<p>No current signals.</p>{% endfor %}
+      </section>
+      <section class="card" id="sources">
+        <h2>Sources</h2><p>Checks run about every five minutes. Disconnecting clears temporary signals and drafts. Notes you chose to keep stay in your library until you delete them.</p>
+        {% for s in library.sources %}
+        {% set count = library.rows|selectattr('source','equalto',s.name)|list|length %}
+        <details id="source-{{ s.name }}">
+          <summary>{{ s.label }} · {{ 'Waiting for data' if s.fresh and s.ready is false else 'Current' if s.fresh else ('Unavailable' if s.enabled and s.stamp else 'Waiting' if s.enabled else 'Off') }}</summary>
+          <p>{{ s.detail }}</p>
+          {% if s.fresh and s.ready is false %}
+          <p>{{ 'Create a private top-level manual list called Commonplace in Karakeep. Save a link there to review its title here.' if s.name == 'karakeep' else 'Connected. Waiting for a single active primary budget with an allocation for this period.' if s.name == 'buoy' else 'Connected. Waiting for today’s sleep data and seven earlier days in the last two weeks.' }}</p>
+          {% elif s.fresh %}<p>{{ count ~ ' current ' ~ ('item' if count == 1 else 'items') if count else 'Connected. Nothing to show right now.' }}</p>
+          {% elif s.enabled and s.stamp %}<p>Previous information is hidden until the next successful check.</p>{% endif %}
+          {% if s.stamp %}<small>Last check {{ s.stamp }}</small>{% endif %}
+          {% if s.name in apps %}<a href="{{ apps[s.name] }}" rel="noreferrer">Open {{ s.label }} ↗</a>{% endif %}
+          <form method="post" action="/"><input type="hidden" name="source" value="{{ s.name }}"><button name="action" value="{{ 'revoke' if s.enabled else 'enable' }}">{{ 'Disconnect and clear' if s.enabled else 'Connect' }}</button></form>
+        </details>
+        {% endfor %}
+      </section>
+      <section class="card">
+        <h3>Take your notes with you</h3>
+        <p>Unzip and open the folder in Obsidian. The copy includes all your saved notes and links, stays separate and won’t reflect later deletions.</p>
+        <a href="/export" download>Download private vault ↓</a>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="/static/commonplace.js" defer></script>
+</body>
+</html>

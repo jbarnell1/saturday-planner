@@ -18,6 +18,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+MOMENT_TOPIC = "Little moment"
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -438,20 +440,35 @@ class DB:
     def save_entry(self, owner: int, item: int, row: dict) -> int:
         if not item:
             return self.insert("notebook", owner=owner, **row)
+        # Keep the original date and never change collections from a stale edit form.
+        if row["topic"] == MOMENT_TOPIC:
+            changed = self.run(
+                "UPDATE notebook SET person=?, body=? WHERE id=? AND owner=? AND topic=?",
+                [row["person"], row["body"], item, owner, MOMENT_TOPIC])
+            return item if changed else 0
         changed = self.run(
             "UPDATE notebook SET person=?, topic=?, body=?, saved=?, pinned=?, alert=?, "
-            "checked=CASE WHEN remind IS ? THEN checked ELSE 0 END, remind=? WHERE id=? AND owner=?",
+            "checked=CASE WHEN remind IS ? THEN checked ELSE 0 END, remind=? WHERE id=? AND owner=? AND topic<>?",
             [row[k] for k in ("person", "topic", "body", "saved", "pinned", "alert", "remind", "remind")]
-            + [item, owner])
+            + [item, owner, MOMENT_TOPIC])
         return item if changed else 0
+
+    def move_moment(self, owner: int, item: int, to_moments: bool) -> bool:
+        old, new = ("Remember", MOMENT_TOPIC) if to_moments else (MOMENT_TOPIC, "Remember")
+        return bool(self.run(
+            "UPDATE notebook SET topic=? WHERE id=? AND owner=? AND topic=? "
+            "AND remind IS NULL AND NOT pinned AND NOT alert",
+            [new, item, owner, old]))
 
     def entry_action(self, owner: int, item: int, action: str, remind: str | None = None) -> None:
         if action == "delete":
             self.run("DELETE FROM notebook WHERE id=? AND owner=?", [item, owner])
         elif action == "snooze":
-            self.run("UPDATE notebook SET checked=0, remind=? WHERE id=? AND owner=?", [remind, item, owner])
+            self.run("UPDATE notebook SET checked=0, remind=? WHERE id=? AND owner=? AND topic<>?",
+                     [remind, item, owner, MOMENT_TOPIC])
         elif action == "pin":
-            self.run("UPDATE notebook SET pinned=1-pinned WHERE id=? AND owner=?", [item, owner])
+            self.run("UPDATE notebook SET pinned=1-pinned WHERE id=? AND owner=? AND topic<>?",
+                     [item, owner, MOMENT_TOPIC])
         elif action in ("done", "undo"):
             self.run("UPDATE notebook SET checked=? WHERE id=? AND owner=?", [action == "done", item, owner])
 

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from fastapi import Form, HTTPException, Request
 
-from . import daily, family, routines
+from . import care, commonplace, daily, day_context, family, openings, routines
 
 
 def register(app, need, page, back):
@@ -24,9 +24,9 @@ def register(app, need, page, back):
             **kwargs,
         )
 
-    def entry_for(owner, item):
+    def entry_for(owner, item, *, planning=False):
         entry = db.entry(owner, item)
-        if not entry:
+        if not entry or (planning and entry["topic"] == family.MOMENT_TOPIC):
             raise HTTPException(404, "This note is no longer available.")
         return entry
 
@@ -36,34 +36,35 @@ def register(app, need, page, back):
         selected = entry_for(user["id"], edit) if edit else None
         return notebook_page(request, user, selected, topic, view)
 
-    def notebook_page(request, user, selected, topic="Remember", view="all", error=""):
+    def notebook_page(request, user, selected, topic="Remember", view="all", error="", query=""):
         entries = db.notebook(user["id"])
-        if view == "pinned":
+        if selected:
+            view = "moments" if selected["topic"] == family.MOMENT_TOPIC else "all"
+        if view == "moments":
+            entries = [n for n in entries if n["topic"] == family.MOMENT_TOPIC]
+        elif view == "pinned":
             entries = [n for n in entries if n["pinned"]]
-        if view == "reminders":
+        elif view == "reminders":
             entries = sorted((n for n in entries if n["remind"] and not n["checked"]), key=lambda n: n["remind"])
+        if needle := query.strip().casefold():
+            entries = [n for n in entries if needle in " ".join([n["person"], n["topic"], n["body"]]).casefold()]
         return personal(
             request,
-            "notebook.html",
+            "moments.html" if view == "moments" else "notebook.html",
             user,
             entries=entries,
+            show_library=commonplace.enabled(settings, user) and settings.commonplace_url,
             selected=selected,
             view=view,
             topic=topic if topic in family.TOPICS else "Remember",
-            query="",
+            query=query,
             error=error,
         )
 
     @app.post("/notebook/search")
-    def search(request: Request, query: str = Form("")):
+    def search(request: Request, query: str = Form(""), view: str = Form("all")):
         user = need(request, planner_only=True)
-        needle = query.strip().casefold()
-        entries = [
-            n for n in db.notebook(user["id"]) if needle in " ".join([n["person"], n["topic"], n["body"]]).casefold()
-        ]
-        return personal(
-            request, "notebook.html", user, entries=entries, selected=None, view="all", query=query, topic="Remember"
-        )
+        return notebook_page(request, user, None, view=view, query=query)
 
     @app.post("/notebook/save")
     def save_note(
@@ -87,12 +88,32 @@ def register(app, need, page, back):
         saved = db.save_entry(user["id"], item, row)
         if not saved:
             raise HTTPException(404, "Note unavailable.")
+        if topic == family.MOMENT_TOPIC:
+            return back(request, f"/notebook?view=moments#entry-{saved}", message="Moment saved.")
         return back(request, f"/notebook#entry-{saved}", message="Note saved.")
 
     @app.post("/notebook/{item}/action")
     def note_action(request: Request, item: int, action: str = Form(...), home: bool = Form(False)):
         user = need(request, planner_only=True)
         entry = entry_for(user["id"], item)
+        if action in ("keep", "restore"):
+            if not db.move_moment(user["id"], item, to_moments=action == "keep"):
+                raise HTTPException(409, "Only unpinned Remember notes without reminders can move.")
+            if action == "keep":
+                return back(request, f"/notebook?view=moments#entry-{item}", message="Saved to Little moments.")
+            return back(request, f"/notebook#entry-{item}", message="Moved back to notes.")
+        if entry["topic"] == family.MOMENT_TOPIC:
+            if action == "copy":
+                if not commonplace.enabled(settings, user) or request.headers.get("sec-fetch-site") != "same-origin":
+                    raise HTTPException(403, "Copy this moment from your private notebook.")
+                if not commonplace.copy_moment(settings, user, entry):
+                    return back(request, f"/notebook?edit={item}#write",
+                                error="Copy not confirmed. Check the Saturday connection in Commonplace.")
+                return back(request, "/notebook?view=moments", message="Moment copied to Commonplace.")
+            if action != "delete":
+                raise HTTPException(400, "Little moments stay in your notebook.")
+            db.entry_action(user["id"], item, action)
+            return back(request, "/notebook?view=moments", message="Moment deleted.")
         if action not in ("done", "undo", "snooze", "pin", "delete"):
             raise HTTPException(400, "Choose a note action.")
         tomorrow = planner.today() + timedelta(days=1)
@@ -107,13 +128,21 @@ def register(app, need, page, back):
         selected = db.block(owner, edit) if edit else None
         if edit and not selected:
             raise HTTPException(404, "Time unavailable.")
-        source = entry_for(owner, note) if note else None
+        source = entry_for(owner, note, planning=True) if note else None
         return time_page(request, user, selected, source, kind, day)
 
     def time_page(request, user, selected, source=None, kind="Date", day="", error=""):
         today = planner.today()
         rows = db.family_time(user["id"], date.min, date.max)
         upcoming = family.conflicts(db, [r for r in rows if r["day"] >= today.isoformat() and not r["finished"]])
+        context = day_context.read(settings, user["id"], planner.now())
+        care.clashes(upcoming, context)
+        proposals = openings.proposals(db, settings, user["id"], planner.now(), context)
+        if request.query_params.get("draft") and selected is None and source is None:
+            selected = next((p for p in proposals if p["kind"] == kind and p["day"] == day), None)
+            if not selected:
+                error = "That opening has changed. Check the calendar and choose a new time."
+                day = ""
         recent = [r for r in reversed(rows) if r["day"] < today.isoformat() or r["finished"]]
         return personal(
             request,
@@ -122,11 +151,13 @@ def register(app, need, page, back):
             selected=selected,
             upcoming=upcoming,
             recent=recent,
+            proposals=proposals,
             error=error,
             source=source,
             chosen=kind if kind in family.KINDS else "Date",
             start_day=day or today.isoformat(),
             coverage=family.COVERAGE,
+            guidance=commonplace.summary(settings, user) or {},
             repeats=family.REPEATS,
             saturday=planner.this_saturday(),
             gift=family.budget(settings.budget_file, planner.now(), "gifts", today),
@@ -201,14 +232,29 @@ def register(app, need, page, back):
         user = need(request, planner_only=True)
         owner = user["id"]
         today = planner.today()
+        start = today - timedelta(days=6)
+        past = db.family_time(owner, start, today)
         this_week = db.family_time(owner, today, today + timedelta(days=6))
+        context = day_context.read(settings, owner, planner.now())
+        upcoming = [r for r in this_week if not r["finished"]]
+        care.clashes(family.conflicts(db, upcoming), context)
         rows = db.routines(owner)
         recent = db.notebook(owner)
         return personal(
             request,
             "review.html",
             user,
-            upcoming=this_week,
+            proposals=openings.proposals(db, settings, owner, planner.now(), context),
+            openings=care.weekly(this_week),
+            solo_planned=any(b["kind"] == "Solo" and date.fromisoformat(b["day"]).weekday() == 5
+                             for b in db.family_time(owner, today.replace(day=1), today + timedelta(days=30))
+                             if b["day"][:7] == today.isoformat()[:7]),
+            upcoming=upcoming,
+            confirmed=[r for r in past if r["finished"]],
+            uncertain=[r for r in past if not r["finished"] and r["day"] < str(today)],
+            meals=[d["day"].strftime("%a") for d in (context or {}).get("days", [])
+                   for m in d["meals"] if m["slot"].casefold() in ("supper", "dinner")],
+            connected=commonplace.enabled(settings, user),
             needs=[r for r in this_week if r["coverage"] == "Needed" and not r["finished"]],
             unclaimed=[r for r in rows if not r["mine"]],
             agenda=routines.agenda(rows, today),
@@ -244,7 +290,7 @@ def register(app, need, page, back):
         note: int = Form(0),
     ):
         user = need(request, planner_only=True)
-        source = entry_for(user["id"], note) if note else None
+        source = entry_for(user["id"], note, planning=True) if note else None
         try:
             choices = family.suggestions(gesture, audience, moment, planner.today())
         except ValueError as exc:

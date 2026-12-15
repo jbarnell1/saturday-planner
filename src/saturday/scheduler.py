@@ -18,7 +18,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
-from . import daily, engine, routines
+from . import care, daily, engine, routines
 from .claude import Claude
 from .notify import Notifier
 from .places import PlacesError, is_activity
@@ -75,11 +75,12 @@ class Jobs:
         verse = daily.reading(day, slot)
         title, detail = daily.suggestion(day, slot)
         body = f"{verse.reference} (WEB)"
-        if self.db.meta("reference_only") != "yes":
+        if self.db.meta("reference_only") != "yes" and not self.notifier.settings.care_enabled:
             body = (f"{verse.text} ({verse.reference}, WEB)\n\n{daily.PRACTICE[verse.reference]}"
                     f"\n\n{title}. {detail}")
+        review = self.notifier.settings.care_enabled and day.weekday() == 6 and slot.name == "Evening"
         self.notifier.send("daily", f"{slot.name} reflection", body,
-                           path="/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
+                           path="/review" if review else "/today", dedupe=f"daily:{day}:{slot.name}", tags="book")
         return verse.reference
 
     # --- the jobs -----------------------------------------------------------------------------
@@ -366,7 +367,10 @@ class Scheduler:
                         detail = "Routine reminder"
                     elif job.startswith("daily_"):
                         period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")
-                        detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
+                        if care.can_prompt(self.jobs.db, self.jobs.notifier.settings, now or self.jobs.planner.now()):
+                            detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
+                        else:
+                            detail = "Quiet"
                     else:
                         detail = self.jobs.run(job)
                     self.jobs.db.record_job(job, slot, "ok", detail)

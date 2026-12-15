@@ -16,7 +16,7 @@
     <p class="fine">Updated {{ data.updated }} · {{ tz }}</p>
     {% if data.missing %}<p class="warn-text">Couldn’t refresh {{ data.missing|join(', ') }}.</p>{% endif %}
     {{ schedule(current) }}
-    {% if current.tip %}<div class="context-tip"><strong>One way to help</strong><p>{{ current.tip }}</p></div>{% endif %}
+    {% if current.tip and not guided and not (library and (library.paused or library.tip)) %}<div class="context-tip"><strong>One way to help</strong><p>{{ current.tip }}</p></div>{% endif %}
     {% if data.groceries is not none %}
     <details class="sub-card">
       <summary><strong>Groceries</strong><small>{{ data.groceries }} open</small></summary>

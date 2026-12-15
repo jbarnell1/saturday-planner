@@ -34,6 +34,12 @@ The timer invokes `python -m commonplace.guide` in the portal container. The bac
 
 The model can return an allowed choice or skip. A choice expires after twenty minutes, and changing the input invalidates it before expiry. The Today feed validates the choice against fresh inputs without waiting on inference. Pause in Commonplace to suspend suggestions for today. Disconnect Saturday to disable the background picker. Keep the GPU gateway private and disable payload logs. No cloud model fallback is configured.
 
+## Optional Listener observations
+
+When the Listener feed is connected, the refresh adapter can also read current, allowed interest categories from the paired phone. Manage them under **People → Voice review → Quiet observations** in Listener. Turn on only your own voice or a consenting adult’s voice. A strong match or manual confirmation is required. No name, quotation, speaker vector, recording or transcript is transferred for these observations. The adapter attaches the current day to a fixed topic code. Topics can inform the private picker, stay out of library answers and do not become permanent notes. Model choices informed by these topics are in-app only.
+
+Blocking a topic or turning off permission in Listener clears those active observations. The next refresh removes them from Commonplace. Old feed data expires within 20 minutes if the adapter is unavailable. Disconnect the Listener source to clear its feed immediately. Turning off sharing in Commonplace leaves local Listener controls and retention unchanged.
+
 ## Feeds
 
 Optional launch links live in the portal's private environment. Set any of `CP_SATURDAY_URL`, `CP_KEEPER_URL`, `CP_LISTENER_URL`, `CP_SKYLIGHT_URL`, `CP_SELFKEPT_URL` or `CP_BUOY_URL` to an HTTPS app page without credentials, query or fragment. They let the owner open the original app directly from Sources or Coming up. Links are independent of feed consent. They carry no note content, record identifiers or referrer. A current feed can have zero items. Source checks report a stale or failed read as unavailable and suppress old facts.

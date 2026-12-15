@@ -194,6 +194,8 @@ def home():
     with db() as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         rows, paused, tip = context(c, d)
+        # Passive interests are scoped to the local picker. Keep them out of recall and weekly plans.
+        rows = [r for r in rows if not r["code"].startswith("noticed_")]
         for r in rows:
             r.update(label=SOURCES[r["source"]][2][r["code"]], origin=SOURCES[r["source"]][0])
         sources = c.execute(

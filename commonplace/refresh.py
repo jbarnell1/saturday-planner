@@ -172,6 +172,24 @@ def listener(d, owner):
     return sorted(facts), ttl
 
 
+def observations(d, connected):
+    """Read only the category, never audio, names, transcript text or speaker vectors."""
+    start = int(datetime.fromisoformat(connected).timestamp() * 1000)
+    topics = {"paint", "craft", "flowers", "cafe", "nature", "books", "together", "space", "help"}
+    with readonly(BASE / "listener/data/listener.db") as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='noticing_hits'").fetchone():
+            return []
+        rows = c.execute("""SELECT DISTINCT h.topic FROM noticing_hits h
+            JOIN noticing_people p ON p.person=h.person JOIN speakers s ON s.id=p.person
+            JOIN segments g ON g.id=h.segment AND g.speaker_id=p.person
+            JOIN transcripts t ON t.id=g.transcript_id JOIN chunks ch ON ch.id=t.chunk_id
+            JOIN devices dev ON dev.device_id=ch.device AND dev.active=1
+            WHERE ch.device=? AND ch.seq>=max(?,p.since_ms) AND s.status='enrolled' AND NOT s.do_not_profile
+            AND h.day<=? AND h.expires>=? AND NOT EXISTS (SELECT 1 FROM noticing_blocks b WHERE b.topic=h.topic)
+            ORDER BY h.topic""", (os.environ["CP_DEVICE"], start, str(d), str(d))).fetchall()
+    return [(str(d), "noticed_" + topic) for (topic,) in rows if topic in topics]
+
+
 def voice_memories(connected):
     """Only explicit, recent, owner-only clips from the paired device. Never read neighboring speech."""
     now = time.time()
@@ -318,6 +336,7 @@ def main():
             try:
                 if name == "listener":
                     captures = voice_memories(source["connected"])
+                    facts.extend(observations(d, source["connected"]))
                 elif name == "keeper":
                     captures = keeper_history(d)
             except Exception as exc:

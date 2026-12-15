@@ -17,6 +17,18 @@ PROMISES = {
     "listen": "Ask how it went. Put your phone away and listen before offering advice.",
     "thanks": "Name something specific you noticed and say why it meant something to you.",
 }
+# The adapter sends categories only. These never reach reminders, notes or recall.
+OBSERVATIONS = {
+    "noticed_paint": "Painting or drawing",
+    "noticed_craft": "Making something",
+    "noticed_flowers": "Fresh flowers",
+    "noticed_cafe": "A café visit",
+    "noticed_nature": "Time outside",
+    "noticed_books": "Reading for pleasure",
+    "noticed_together": "Time together",
+    "noticed_space": "A little space",
+    "noticed_help": "An easier evening",
+}
 SOURCES = {
     "saturday": (
         "Saturday",
@@ -43,8 +55,8 @@ SOURCES = {
     ),
     "listener": (
         "Listener",
-        "Marked commitments as categories. Intentional voice memories wait for approval for up to a day.",
-        {"check": "Possible promise to review", **{k: "Marked commitment" for k in PROMISES}},
+        "Marked commitments, opted-in interests for private ideas and intentional memories for approval.",
+        {"check": "Possible promise to review", **OBSERVATIONS, **{k: "Marked commitment" for k in PROMISES}},
     ),
     "selfkept": ("SelfKept", "Lighter day flag based on recent sleep scores or time asleep",
                  {"light": "Consider a lighter day"}),

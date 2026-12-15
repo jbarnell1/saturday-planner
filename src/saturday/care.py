@@ -150,7 +150,9 @@ def focus(now: datetime, due, blocks, follow, household, library, default, quiet
         note = guide.get("note")
         action = idea(guide["title"], guide["detail"], "From a note you chose" if note else "A thought for now",
                       f"/commonplace#n-{note}" if note else "", "Revisit note" if note else "")
-        return dict(action, choice=guide["key"])
+        if guide["key"].startswith("noticed_"):
+            action["why"] = "A possibility · from Listener"
+        return dict(action, choice=guide["key"], passive=guide.get("passive", False))
     if (library or {}).get("light"):
         return idea("Make a little room", "Put away your phone and spend five quiet minutes together.",
                     "A lighter day")
@@ -248,7 +250,7 @@ def can_prompt(db, settings, now):
     if any(a["owner"] == owner for a in nearby):
         return False
     selected = live_idea(db, settings, now)
-    if not selected:
+    if not selected or selected.get("passive") or selected.get("choice", "").startswith("noticed_"):
         return False
     return slot.name != "Afternoon" or selected["why"].startswith((
         "Calendar ·", "Protected time", "Date on the calendar", "Pickup week", "On your schedule",

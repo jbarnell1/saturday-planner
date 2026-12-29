@@ -93,6 +93,12 @@ The phone sends a name and the text, never a location or a visit. `POST /api/com
 takes `add` and `done`, returns the open list, and rejects any other field. Finishing a
 reminder on either side finishes it on both. See D-018.
 
+With Commonplace's Listener feed connected, you can also say "Remind me to get lemons next
+time I'm at the store". The host's refresh job passes it on within about five minutes, using
+`python -m saturday.heard` inside the container. Repeats of an open or just finished reminder
+are dropped. Anything Listener was unsure about, and anything past five a day, waits under
+**Check these** on Places without a notification and leaves after two weeks. See D-019.
+
 ## Budget adapter
 
 The budgeting service owns the live connection. Export a single JSON object or an array

@@ -204,3 +204,10 @@ coordinate, an arrival or a visit, so there is no location history to protect. T
 each reminder's key, which lets it repeat a request after a lost reply without duplicates. A
 finished reminder never reopens. The tailnet identity signs the phone in, so there is no extra
 secret to store on it.
+
+## D-019 Spoken reminders arrive quietly
+
+Speech is easy to mishear, so nothing heard may interrupt anyone. Clear reminders join the list
+silently and doubtful ones wait for a yes. A daily allowance keeps a bad recognition day from
+filling the phone. The intake is a command run by the existing local job, which already reads
+both databases, so it adds no address, port or credential.

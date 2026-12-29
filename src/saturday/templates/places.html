@@ -7,6 +7,22 @@
 {{ f.heading('Places', 'Things to remember when you get there.', 'chores') }}
 <div class="day-grid">
   <div>
+    {% if checks %}
+    <section class="card">
+      <p class="eyebrow">From Listener</p>
+      <h2>Check these</h2>
+      <p class="fine">Listener was not sure about these. They stay here, silently, and leave after two weeks.</p>
+      {% for r in checks %}
+      <div class="reserve">
+        <div><strong>{{ r.text }}</strong><small>{{ r.place }}</small></div>
+        <div class="inline-actions">
+          <form method="post" action="{{ base }}/today/places/{{ r.key }}/keep"><button class="btn small" aria-label="Keep: {{ r.text }}">Keep</button></form>
+          <form method="post" action="{{ base }}/today/places/{{ r.key }}/done"><button class="btn small ghost" aria-label="Dismiss: {{ r.text }}">Dismiss</button></form>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
     {% for rows in groups %}
     <section class="card">
       <h2>{{ rows[0].place }}</h2>
@@ -34,6 +50,7 @@
         <button class="btn">Save reminder</button>
       </form>
       <p class="fine">Your phone keeps the map location of each place and works out when you arrive. This page only has the name.</p>
+      <p class="fine">With Listener, you can say “Remind me to get lemons next time I’m at the store”.</p>
     </section>
   </div>
 </div>

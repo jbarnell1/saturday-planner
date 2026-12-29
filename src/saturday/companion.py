@@ -7,11 +7,14 @@ holds the place's name, so there is no location, no visit and no history to stor
 from __future__ import annotations
 
 import re
+from datetime import UTC, timedelta
 
 from fastapi import Form, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 LIMIT = 200
+CHECK_DAYS = 14   # an unanswered check leaves on its own
+DAILY = 5         # spoken reminders a day that may skip the check
 
 
 def tidy(value: str, limit: int) -> str:
@@ -33,6 +36,27 @@ class Reminder(Strict):
 class Sync(Strict):
     add: list[Reminder] = Field(default_factory=list, max_length=LIMIT)
     done: list[str] = Field(default_factory=list, max_length=LIMIT)
+
+
+class Heard(Reminder):
+    review: bool
+
+
+class HeardBatch(Strict):
+    owner: int = Field(gt=0)
+    rows: list[Heard] = Field(max_length=24)
+
+
+def _ago(now, **span) -> str:
+    return (now.astimezone(UTC) - timedelta(**span)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def hear(db, now, batch: HeardBatch) -> int:
+    """Spoken place reminders from the server's own refresh job. Nothing here notifies anyone."""
+    rows = [dict(key=r.key, place=tidy(r.place, 60), text=tidy(r.text, 200), review=r.review) for r in batch.rows]
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return db.hear_place_reminders(batch.owner, [r for r in rows if r["place"] and r["text"]],
+                                   midnight, _ago(now, days=2), DAILY, LIMIT)
 
 
 def register(app, need, page, back):
@@ -63,7 +87,8 @@ def register(app, need, page, back):
         groups: dict[str, list[dict]] = {}
         for row in rows:
             groups.setdefault(row["place"].casefold(), []).append(row)
-        return page(request, "places.html", user, groups=list(groups.values()))
+        return page(request, "places.html", user, groups=list(groups.values()),
+                    checks=db.place_checks(user["id"], _ago(planner.now(), days=CHECK_DAYS)))
 
     @app.post("/today/places/add")
     def add(request: Request, place: str = Form(""), text: str = Form("")):
@@ -76,6 +101,13 @@ def register(app, need, page, back):
         if not db.sync_place_reminders(user["id"], [row], [], LIMIT):
             return back(request, "/today/places", error=f"Keep up to {LIMIT} open reminders.")
         return back(request, "/today/places", message="Saved. Your phone picks it up on its next sync.")
+
+    @app.post("/today/places/{key}/keep")
+    def keep(request: Request, key: str):
+        user = need(request, planner_only=True)
+        if not db.keep_place_check(user["id"], key):
+            raise HTTPException(404, "This suggestion is no longer available.")
+        return back(request, "/today/places", message="Kept. Your phone picks it up on its next sync.")
 
     @app.post("/today/places/{key}/done")
     def done(request: Request, key: str):

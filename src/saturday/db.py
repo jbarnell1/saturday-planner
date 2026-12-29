@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS family_time (
 );
 CREATE INDEX IF NOT EXISTS family_time_owner ON family_time(owner, day);
 
+CREATE TABLE IF NOT EXISTS place_reminders (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL,
+  place TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL, done_at TEXT,
+  PRIMARY KEY(owner, key)
+);
+
 CREATE TABLE IF NOT EXISTS routine_history (
   owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, routine INTEGER NOT NULL,
   day TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY(owner, routine, day)
@@ -392,6 +398,25 @@ class DB:
 
     def routines(self, owner: int) -> list[dict]:
         return self.all("SELECT * FROM routines WHERE owner = ? ORDER BY at, id", [owner])
+
+    def place_reminders(self, owner: int) -> list[dict]:
+        return self.all("SELECT * FROM place_reminders WHERE owner=? AND done_at IS NULL "
+                        "ORDER BY created_at, rowid", [owner])
+
+    def sync_place_reminders(self, owner: int, add: list[dict], done: list[str], limit: int) -> bool:
+        """All of it or none of it. A key seen before is left as it is, finished ones included."""
+        with self.conn() as c:
+            fresh = {r["key"] for r in add} - set(done) - {
+                r[0] for r in c.execute("SELECT key FROM place_reminders WHERE owner=?", [owner])}
+            waiting = {r[0] for r in c.execute(
+                "SELECT key FROM place_reminders WHERE owner=? AND done_at IS NULL", [owner])}
+            if fresh and len((waiting - set(done)) | fresh) > limit:
+                return False
+            c.executemany("INSERT OR IGNORE INTO place_reminders(owner,key,place,text,created_at) VALUES (?,?,?,?,?)",
+                          [(owner, r["key"], r["place"], r["text"], now()) for r in add])
+            c.executemany("UPDATE place_reminders SET done_at=? WHERE owner=? AND key=? AND done_at IS NULL",
+                          [(now(), owner, key) for key in done])
+        return True
 
     def import_routines(self, owner: int, rows: list[dict]) -> int:
         with self.conn() as c:

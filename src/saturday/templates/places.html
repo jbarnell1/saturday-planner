@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_family.html" as f %}
+{% block title %}Places · Saturday Planner{% endblock %}
+{% block body_class %}today routines{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ base }}/static/today.css?v={{ version }}">{% endblock %}
+{% block content %}
+{{ f.heading('Places', 'Things to remember when you get there.', 'chores') }}
+<div class="day-grid">
+  <div>
+    {% for rows in groups %}
+    <section class="card">
+      <h2>{{ rows[0].place }}</h2>
+      {% for r in rows %}
+      <div class="reserve">
+        <div><strong>{{ r.text }}</strong></div>
+        <form method="post" action="{{ base }}/today/places/{{ r.key }}/done">
+          <button class="btn small ghost" aria-label="Mark done: {{ r.text }}">Done</button>
+        </form>
+      </div>
+      {% endfor %}
+    </section>
+    {% else %}
+    <section class="card"><h2>Nothing waiting</h2><p class="fine">Add something to remember next time you are at a place.</p></section>
+    {% endfor %}
+  </div>
+  <div>
+    <section class="card">
+      <h2>Add a reminder</h2>
+      <form method="post" action="{{ base }}/today/places/add" class="stack">
+        <label>Place<input name="place" maxlength="60" required placeholder="Corner market" list="known">
+          <small>Use the same name you saved in the phone app.</small></label>
+        <datalist id="known">{% for rows in groups %}<option value="{{ rows[0].place }}">{% endfor %}</datalist>
+        <label>What to remember<input name="text" maxlength="200" required placeholder="Lemons and pasta"></label>
+        <button class="btn">Save reminder</button>
+      </form>
+      <p class="fine">Your phone keeps the map location of each place and works out when you arrive. This page only has the name.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

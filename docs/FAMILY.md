@@ -81,6 +81,18 @@ include the reading, application and an idea. Reference-only sends just a citati
 - **Pause** affects every planner's personal alerts and reflections through the rest of
   the local day. Outing notifications on `SAT_NTFY_URL` continue independently.
 
+## Reminders at a place
+
+**Places** holds things to remember next time you are somewhere, grouped by place. They have no
+due date and stay off Today. The optional
+[Listener Android app](https://github.com/jbarnell1/listener/tree/main/android) syncs the list and
+shows the reminder when you arrive. Use the same place name in both. Connect it with this
+app's private HTTPS address; it needs Tailscale sign-in.
+
+The phone sends a name and the text, never a location or a visit. `POST /api/companion/sync`
+takes `add` and `done`, returns the open list, and rejects any other field. Finishing a
+reminder on either side finishes it on both. See D-018.
+
 ## Budget adapter
 
 The budgeting service owns the live connection. Export a single JSON object or an array

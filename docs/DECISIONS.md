@@ -195,3 +195,12 @@ Settings.
 
 The public tree ships an invented household. A real seed names a town and a family, so it lives
 in a gitignored folder and on the server.
+
+## D-018 The phone knows where, the server knows what
+
+Reminders tied to a place are matched on the phone, which already has a location and works with
+no signal. The server stores the place's name and the reminder, and has no field for a
+coordinate, an arrival or a visit, so there is no location history to protect. The phone makes
+each reminder's key, which lets it repeat a request after a lost reply without duplicates. A
+finished reminder never reopens. The tailnet identity signs the phone in, so there is no extra
+secret to store on it.

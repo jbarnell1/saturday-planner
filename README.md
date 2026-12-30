@@ -287,6 +287,8 @@ touching code. The machine settings below go in `.env`.
 | `SAT_NTFY_URL` | A ntfy topic address for nudges. Empty keeps them in the app |
 | `SAT_DAILY_NTFY_URL`, `SAT_DAILY_NTFY_TOKEN` | Separate topic and optional bearer token for daily reflections |
 | `SAT_REMINDER_NTFY_URL_<id>`, `SAT_REMINDER_NTFY_TOKEN_<id>` | Optional separate reminder delivery by planner account number |
+| `SAT_DAILY_OWNER` | Account number of the only reader of the daily topic, when there are several planners |
+| `SAT_FUEL_FILE` | Optional list of [fuel purchase dates](docs/FAMILY.md#finishing-errands) from your finance service |
 | `SAT_BUDGET_FILE` | Path to a read-only JSON summary from the external budget service |
 | `SAT_CONTEXT_FILE`, `SAT_CONTEXT_OWNER` | Optional [daily context](docs/FAMILY.md#daily-context) file and the one planner account number allowed to view it |
 | `SAT_PUBLIC_URL` | The address people open, for links in nudges and the calendar feed |

@@ -211,3 +211,28 @@ Speech is easy to mishear, so nothing heard may interrupt anyone. Clear reminder
 silently and doubtful ones wait for a yes. A daily allowance keeps a bad recognition day from
 filling the phone. The intake is a command run by the existing local job, which already reads
 both databases, so it adds no address, port or credential.
+
+## D-020 The phone plans ahead and ntfy stands behind it
+
+Personal reminders carry private words, so they should not pass through a push service. The
+phone fetches the next day and a half over the private network and shows each card itself, which
+also works with no signal. A reminder leaves ntfy only once the phone confirms that it stored
+it, because a reply can be lost on the way. If the phone then says nothing for twenty minutes,
+ntfy sends one message without the reminder's words, and does not queue it for a phone that was
+offline and may have shown it already. That leaves one accepted overlap: a phone that showed a
+reminder offline and reconnects near the twenty minutes can get both. A second notice is better
+than a missed pickup. A topic with more than one reader is never silenced by one person's phone.
+
+## D-021 A visit is a prompt, never proof
+
+The phone matches cards such as "leaving work" to places it keeps to itself, and it never says
+that one was shown, since that would reveal the visit. Nothing is finished by being somewhere.
+An owner's own clear words, or a fuel purchase, can support finishing one matching reminder.
+That is a question by default. A rule, off until its owner turns it on, may finish it when the
+evidence is plain and fits exactly one reminder, with two days to undo. A wrong guess costs more
+than a question, so partial matches, other voices and same-day purchases without a time only ask.
+
+## D-022 Preferences need a yes before they are shared
+
+What somebody likes is about a person, so a note about it stays private until its owner chooses
+**Keep as a preference**. Only then does it go to Commonplace.

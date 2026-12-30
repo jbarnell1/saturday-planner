@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # CLAUDE.md: Saturday Planner
 
 Proposes a family outing for each Saturday by Wednesday morning. A rules engine in plain code

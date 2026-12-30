@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test hub/inbox.test.mjs
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.11.2"

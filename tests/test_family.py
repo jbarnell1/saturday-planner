@@ -89,6 +89,65 @@ def test_notebook_follow_through(client, user, db, clock):
     assert db.notebook(user["id"]) == []
 
 
+def test_little_moments_are_private_and_quiet(client, user, db, clock):
+    owner = user["id"]
+    moment = dict(topic=family.MOMENT_TOPIC, body="A cloud shaped like a teapot")
+    client.post("/notebook/save", data=dict(body="Buy a teapot"))
+    page = client.post("/notebook/save", data=moment)
+    assert page.url.query == b"view=moments" and "Moment saved." in page.text
+    assert "no-store" in page.headers["cache-control"]
+    assert moment["body"] in page.text and "Buy a teapot" not in page.text
+    for phrase in ("Plan time", "Find a thoughtful way", 'name="pinned"', 'name="day"', 'name="alert"'):
+        assert phrase not in page.text
+    entry = db.notebook(owner)[0]
+    item = entry["id"]
+    action = f"/notebook/{item}/action"
+    assert entry["person"] == "" and not entry["remind"] and not entry["pinned"]
+    assert moment["body"] in client.get("/notebook").text
+    for url in ("/today", "/review", "/notebook?view=reminders", "/notebook?view=pinned"):
+        assert moment["body"] not in client.get(url).text
+    for verb in ("pin", "snooze", "undo", "done"):
+        assert client.post(action, data=dict(action=verb)).status_code == 400
+    for bad in (dict(pinned=True), dict(day=str(DAY)), dict(alert=True)):
+        assert "without pins" in client.post("/notebook/save", data=dict(moment, item=item, **bad)).text
+    assert client.get(f"/time?note={item}").status_code == 404
+    assert client.post("/today/suggest", data=dict(PROMPT, note=item)).status_code == 404
+    clock.set(2027, 3, 5, 10)
+    assert "Edit moment" in client.get(f"/notebook?edit={item}").text
+    client.post("/notebook/save", data=dict(moment, item=item, person="Robin"))
+    assert db.entry(owner, item)["saved"] == entry["saved"]
+    for needle in ("ROBIN", "teapot"):
+        result = client.post("/notebook/search", data=dict(view="moments", query=needle))
+        assert moment["body"] in result.text and "Buy a teapot" not in result.text
+    other = db.upsert_user("Other", "planner", "other@example.test")
+    client.cookies.set("sat_dev_user", str(other))
+    assert moment["body"] not in client.get("/notebook?view=moments").text
+    assert client.post(action, data={"action": "restore"}).status_code == 404
+    assert client.post("/notebook/save", data=dict(moment, item=item)).status_code == 404
+    client.cookies.set("sat_dev_user", str(owner))
+    assert "Moment deleted." in client.post(action, data=dict(action="delete")).text
+    assert not db.entry(owner, item)
+
+
+def test_move_a_memory_without_losing_reminders(client, user, db):
+    owner = user["id"]
+    note = dict(body="A funny little dance", topic="Remember")
+    assert "Keep as a moment" in client.post("/notebook/save", data=note).text
+    [entry] = db.notebook(owner)
+    item = entry["id"]
+    action = f"/notebook/{item}/action"
+    assert "Saved to Little moments" in client.post(action, data=dict(action="keep")).text
+    assert db.entry(owner, item) == dict(entry, topic=family.MOMENT_TOPIC)
+    assert client.post("/notebook/save", data=dict(NOTE, item=item)).status_code == 404
+    client.post(action, data=dict(action="restore"))
+    assert db.entry(owner, item) == entry
+    for extra in (dict(pinned=True), dict(day=str(DAY), alert=True)):
+        client.post("/notebook/save", data=dict(note, item=item, **extra))
+        before = db.entry(owner, item)
+        assert client.post(action, data=dict(action="keep")).status_code == 409
+        assert db.entry(owner, item) == before
+
+
 def test_pinned_reminder_sleeps_until_tomorrow(client, user, db, clock):
     client.post("/notebook/save", data=NOTE)
     [entry] = db.notebook(user["id"])

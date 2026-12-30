@@ -1,4 +1,7 @@
 .git
+.local
+.codex
+hub
 .venv
 **/__pycache__
 .pytest_cache
@@ -13,3 +16,4 @@ tests
 .env
 *.env
 .claude
+commonplace

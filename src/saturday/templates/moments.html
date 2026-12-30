@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% import '_family.html' as f %}
+{% block title %}Little moments · Saturday{% endblock %}
+{% block body_class %}personal{% endblock %}
+{% block content %}
+<a class="mini" href="{{ base }}/notebook">← Notebook</a>
+{{ f.heading('Little moments', 'Funny sayings, firsts and everyday joys.', 'time', 'wheat') }}
+<div class="columns moments">
+  <section class="card" id="write">
+    {% if error %}<p class="flash bad" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+    <form method="post" action="{{ base }}/notebook/save" class="stack">
+      {% if selected and selected.id %}<input type="hidden" name="item" value="{{ selected.id }}">{% endif %}
+      <input type="hidden" name="topic" value="{{ moment_topic }}">
+      <label>{{ 'Edit moment' if selected and selected.id else 'What made you smile?' }}
+        <textarea name="body" rows="3" maxlength="2000" required placeholder="A little story or the exact words…">{{ selected.body if selected else '' }}</textarea>
+      </label>
+      <input aria-label="Name (optional)" name="person" maxlength="60" placeholder="Name (optional)" value="{{ selected.person if selected else '' }}">
+      <button class="btn">{{ 'Save changes' if selected and selected.id else 'Save moment' }}</button>
+    </form>
+    {% if selected and selected.id %}
+    <form class="inline-actions" method="post" action="{{ base }}/notebook/{{ selected.id }}/action">
+      <a class="mini" href="{{ base }}/notebook?view=moments">Cancel</a>
+      <button name="action" value="restore" class="mini">Move to notes</button>
+      <details><summary class="mini">Delete…</summary><button name="action" value="delete" class="mini danger">Delete moment</button></details>
+    </form>
+    {% if show_library and selected and selected.id %}
+    <details class="sub-card">
+      <summary>Keep in Commonplace</summary>
+      <p>Copy the last saved text, name and date to your private library. You can link it to people and ask your local model about it. Edits and deletions stay separate.</p>
+      <form method="post" action="{{ base }}/notebook/{{ selected.id }}/action">
+        <button class="btn small" name="action" value="copy">Copy saved moment</button>
+      </form>
+    </details>
+    {% endif %}
+    {% endif %}
+    <p class="fine">Private by default. No reminders or follow-ups.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>
+    {% if show_library %}<a class="mini" href="{{ base }}/commonplace">Open Commonplace →</a>{% endif %}
+  </section>
+  <section aria-label="Saved moments">
+    {% if entries or query %}
+    <form class="search" method="post" action="{{ base }}/notebook/search">
+      <input type="hidden" name="view" value="moments">
+      <input type="search" name="query" value="{{ query }}" placeholder="Find a moment" aria-label="Search moments">
+      <button class="btn small">Search</button>
+    </form>
+    {% if query %}<a class="mini" href="{{ base }}/notebook?view=moments">Show all moments</a>{% endif %}
+    {% endif %}
+    {% for n in entries %}{{ f.moment_card(n, base) }}
+    {% else %}
+    <p class="fine">{{ 'No matching moments.' if query else 'Your moments will appear here, newest first.' }}</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

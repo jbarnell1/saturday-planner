@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/hub/talk.mjs\" read --as claude --hook",
+            "shell": "bash",
+            "timeout": 10,
+            "statusMessage": "Checking Saturday handoffs"
+          }
+        ]
+      }
+    ]
+  }
+}

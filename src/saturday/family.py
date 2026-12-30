@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from . import daily, routines
-from .db import DB
+from .db import DB, MOMENT_TOPIC
 from .plans import clock_label
 
 TOPICS = {
@@ -92,7 +92,10 @@ def valid_day(raw: str) -> date:
 
 
 def note(now: datetime, person: str, topic: str, body: str, pinned: bool, day: str, at: str, alert: bool) -> dict:
-    if topic not in TOPICS or (alert and not day):
+    if topic == MOMENT_TOPIC:
+        if pinned or day or alert:
+            raise ValueError("Little moments stay in your notebook without pins or reminders.")
+    elif topic not in TOPICS or (alert and not day):
         raise ValueError("Choose a note type and a reminder date for alerts.")
     remind = f"{valid_day(day)}T{local_time(at, alert)}" if day else None
     return dict(

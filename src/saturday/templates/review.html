@@ -6,9 +6,22 @@
 {{ f.heading('Weekly review', 'A few minutes to look back and choose what to change.', 'review') }}
 <div class="columns">
   <div>
+    <section class="card">
+      <p class="eyebrow">The last seven days</p>
+      <h2>What do you want to remember?</h2>
+      <a class="mini" href="{{ base }}/notebook?view=moments">Revisit little moments →</a>
+      {% if confirmed %}<h3>Time you marked complete</h3>
+      {% for b in confirmed %}<p>{{ b.day|day('short') }} · {{ b.title }}</p>{% endfor %}
+      {% else %}<p>No completed time logged. What happened off the calendar?</p>{% endif %}
+      {% if uncertain %}<details class="sub-card"><summary>Planned, still unconfirmed</summary>
+      {% for b in uncertain %}<p>{{ b.day|day('short') }} · {{ b.title }}</p>{% endfor %}
+      </details>{% endif %}
+      {% if connected %}<a class="mini" href="{{ base }}/commonplace#week">Look back in Commonplace →</a>{% endif %}
+    </section>
     <section class="card tinted">
       <p class="eyebrow">Listen first</p>
       <h2>What felt heavy this week?</h2>
+      <p>How can we center Christ in our marriage this week? Share a highlight, ask what could change, then ask what else is on her mind.</p>
       <p>Ask when it’s a good time to talk. Reflect what you heard before offering a solution. Name one thing you’ll take care of.</p>
       {% if last %}<details class="sub-card"><summary>Previous check-in · {{ last.saved|day('short') }}</summary><p class="preserve">{{ last.body }}</p></details>{% endif %}
       <form class="stack" method="post" action="{{ base }}/notebook/save">
@@ -40,7 +53,15 @@
     </section>
     <section class="card">
       <h2>Time worth protecting</h2>
-      <p>Check for time together, time alone and time with each child.</p>
+      {% if meals %}<details class="sub-card"><summary>Suppers on Skylight</summary>
+        <p>{{ meals|unique|join(" · ") }} · <a href="{{ base }}/today#day-context">See meal plans</a></p>
+        <p>Which meal can you take from prep through cleanup?</p>
+      </details>{% endif %}
+      {% if proposals %}{% include '_openings.html' %}{% else %}
+      {% for prompt in openings %}<p>{{ prompt }}</p>{% endfor %}
+      {% if not solo_planned %}<p>Find a Saturday this month to cover the morning through 11. Leave the plans up to her.</p>{% endif %}
+      {% if not openings and solo_planned %}<p>You’ve made space for each other. Check that the timing still works.</p>{% endif %}
+      {% endif %}
       {% if needs %}<p class="notice warn">{{ needs|length }} awaiting childcare</p>{% endif %}
       {% for b in upcoming %}{{ f.block_card(b, base, today, kinds, true) }}{% endfor %}
       <a class="mini" href="{{ base }}/time#book">Plan time →</a>

@@ -68,7 +68,8 @@ a.mini, button.mini { font-weight: 600; text-decoration: none; min-width: 44px; 
 a.mini:hover, button.mini:hover { text-decoration: underline; }
 a, summary, button, input { touch-action: manipulation; }
 :is(.personal,.today) :is(input,select,textarea,label,form,fieldset,article,aside,section) { min-width: 0; }
-:is(.personal,.today) :is(.card,article,details):target { scroll-margin-top: 18px; outline: 2px solid var(--green); }
+:is(.personal,.today) :is(.card,article,details):target { scroll-margin-top: 18px; }
+:is(.personal,.today) :is(.card,article,details):target:not(.entry,.keepsake,#write) { outline: 2px solid var(--green); }
 body .stack { min-width: 0; gap: 14px; }
 .stack > label + small { margin-top: -10px; }
 .stack > .tick { align-items: center; padding: 0; }
@@ -94,6 +95,20 @@ body .stack { min-width: 0; gap: 14px; }
 .search input { margin: 0; }
 .search button { flex: none; }
 .personal .pills a { min-height: 44px; }
+.note-choices { display: flex; gap: 8px; margin-bottom: 14px; }
+.note-choices a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px;
+  flex: 1; text-decoration: none; font-weight: 600; font-size: .93rem; border-radius: 14px;
+  background: var(--green-wash); color: var(--green); }
+.note-choices a:first-child { background: var(--sun-wash); color: var(--honey); }
+.note-choices .line-icon, .keepsake .line-icon { width: 18px; height: 18px; }
+.moments .fine { margin: 12px 0 0; }
+.keepsake .topic { display: flex; align-items: center; gap: 8px; color: var(--honey); overflow-wrap: anywhere; }
+.keepsake .entry-head { margin: -8px 0 4px; }
+.keepsake .preserve { font: 1.32rem/1.45 var(--serif); margin: 0 0 14px; }
+.keepsake .mini { color: var(--soft); }
+@media (min-width: 760px) {
+  .moments #write { grid-column: 2; grid-row: 1; }
+}
 .preserve, .memory-link span { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .entry-head { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; gap: 12px; }
 .entry-head small { flex: none; }

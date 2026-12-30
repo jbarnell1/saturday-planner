@@ -37,6 +37,12 @@ class Notifier:
         row = self.db.add_notification(kind, title, body, url or path, dedupe)
         if row is None:
             return False
+        if self.settings.care_enabled and kind in ("summary", "inbox", "wrapup"):
+            self.db.run("UPDATE notifications SET read_at=at WHERE id=?", [row])
+            return True
+        if self.settings.care_enabled and kind in ("daily", "routine"):
+            # A time-limited invitation should never become unread work in the bell.
+            self.db.run("UPDATE notifications SET read_at=at WHERE id=?", [row])
         topic, token = self.settings.ntfy_url, self.settings.ntfy_token
         if kind == "routine":
             topic, token = self.settings.reminder_topic(owner)

@@ -1,0 +1,31 @@
+.journal {max-width:55rem}
+.journal .mast,.people,.years {display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.people {justify-content:flex-start;margin:1rem 0}
+.journal h1 {font:normal clamp(2.6rem,8vw,5rem)/1.1 var(--serif);margin:.6rem 0;letter-spacing:-.04em}
+.folio,.story small,.month {color:var(--soft);font:600 .75rem/1.5 system-ui;letter-spacing:.09em;text-transform:uppercase}
+.people a,.people label {background:var(--card);border:1px solid var(--line);border-radius:50px;padding:.55rem .95rem;text-decoration:none}
+.people a[aria-current] {background:var(--green);color:var(--paper)}
+.people input[type=checkbox],.cp input[type=checkbox] {width:auto;accent-color:var(--green)}
+.years {margin:1.5rem 0}
+.month {display:flex;gap:1rem;align-items:center;margin:2.5rem 0 1.2rem}
+.month:after {content:"";flex:1;height:1px;background:var(--line)}
+.story {background:var(--card);border-radius:18px;overflow:hidden;box-shadow:0 4px 18px #1c402412;margin:0 0 1.5rem}
+.story-copy {padding:clamp(1.2rem,5vw,2rem)}
+.story h3 {font-size:1.8rem;margin:.35rem 0}
+.story p {white-space:pre-wrap;font:1.25rem/1.55 var(--serif);color:var(--ink)}
+.story img {display:block;width:100%;max-height:70vh;object-fit:contain;background:var(--green-wash)}
+.upload {display:block;padding:1rem 0}
+.upload input {display:block;max-width:100%;margin-top:.4rem}
+.anniversary {background:var(--green-wash)}
+@page {margin:18mm}
+@media print {
+ .journal {padding:0;max-width:none}
+ .tools,.anniversary {display:none!important}
+ body,.story,.story img {background:white;box-shadow:none}
+ body {--ink:#1d3531;--soft:#465951;--line:#d3d7d0;color:var(--ink)}
+ .journal header {break-after:page;padding-top:35vh;text-align:center}
+ .month {break-after:avoid}
+ .story {break-inside:avoid;overflow:visible}
+ .story img {max-height:45vh}
+ .story-copy {padding:1rem 0}
+}

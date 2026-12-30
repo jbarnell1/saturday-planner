@@ -1,0 +1,14 @@
+{% if proposals %}
+<section class="card tinted" id="openings">
+  <h2>Room this week</h2>
+  <p class="fine">Checked against Skylight and your plans. Nothing is booked. Confirm childcare separately.</p>
+  {% for p in proposals %}
+    <details class="sub-card" {% if loop.first %}open{% endif %}>
+      <summary>{{ p.title }} · {{ p.label }}</summary>
+      <p>{{ p.detail }}</p>
+      {% if p.helper %}<p class="fine">Possible sitter to ask this week · {{ p.helper }}</p>{% endif %}
+      <a class="mini" href="{{ base }}/time?draft=1&amp;kind={{ p.kind }}&amp;day={{ p.day }}#book">Review this time →</a>
+    </details>
+  {% endfor %}
+</section>
+{% endif %}

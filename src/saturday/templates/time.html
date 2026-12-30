@@ -11,8 +11,17 @@
       {% for b in upcoming %}{{ f.block_card(b, base, today, kinds) }}
       {% else %}<p>Start with a walk together, an uninterrupted morning or a date outside the house.</p>{% endfor %}
     </section>
-    <section class="card tinted">
+    {% include '_openings.html' %}
+    {% if not proposals %}<section class="card tinted">
       <h2>Make the most of an opening</h2>
+      {% if guidance.free and guidance.light %}
+      <p>Try a short walk together and bring a drink from home. Keep it close, free and easy to change.</p>
+      {% elif guidance.free %}
+      <p>Keep this one free. Pack a picnic, take a scenic walk or look for a free local exhibit.</p>
+      {% elif guidance.light %}
+      <p>Keep the plan short today. Pick somewhere close and handle the setup and cleanup.</p>
+      {% endif %}
+      {% if guidance.free %}<a class="mini" href="{{ base }}/ideas?cost=free&amp;month={{ today.month }}">Explore free outings →</a>{% endif %}
       <p>Childcare available? Pick a time together, confirm coverage and handle the details.</p>
       <div class="inline-actions">
         <a class="mini" href="{{ base }}/time?kind=Date#book">Plan a date →</a>
@@ -21,11 +30,12 @@
       </div>
       <p class="fine">Time here is private. Use a separate Saturday reservation if the outing planner should keep a whole date open.</p>
       <a class="mini" href="{{ base }}/today/routines#weekends">Review Saturdays →</a>
-    </section>
+    </section>{% endif %}
     <section class="card">
       <h2>Small gifts</h2>
       <p>Start with something they mentioned. A handmade gift or the story behind an old photo is free.</p>
-      {{ f.gift_tip(gift) }}
+      {% if guidance.free %}<p>Choose something you can make with what you already have.</p>
+      {% else %}{{ f.gift_tip(gift) }}{% endif %}
       <a class="mini" href="{{ base }}/today?gesture=Gifts#idea">Browse gift ideas →</a>
     </section>
     {% if recent %}<details class="card group"><summary><h2>Recent time</h2></summary>

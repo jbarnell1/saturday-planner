@@ -3,9 +3,13 @@
 {% block title %}Notebook · Saturday{% endblock %}
 {% block body_class %}personal{% endblock %}
 {% block content %}
-{{ f.heading('Notebook', 'Remember the little things and follow through.', 'notes', 'wheat') }}
+{{ f.heading('Notebook', 'Things to remember and moments to keep.', 'notes', 'wheat') }}
 <div class="columns">
   <section>
+    <nav class="note-choices" aria-label="Write in your notebook">
+      <a href="{{ base }}/notebook?view=moments">{{ f.icon('time') }} Little moments</a>
+      <a href="{{ base ~ '/notebook' if selected else '' }}#write">{{ f.icon('add') }} Write a note</a>
+    </nav>
     <form class="search" method="post" action="{{ base }}/notebook/search">
       <input type="search" name="query" value="{{ query }}" placeholder="Search people, notes and topics" aria-label="Search notes">
       <button class="btn small">Search</button>
@@ -14,9 +18,10 @@
       {% for key, label in [('all','All notes'),('pinned','Pinned'),('reminders','Reminders')] %}
       <a href="{{ base }}/notebook?view={{ key }}" {% if view == key and not query %}aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
-      <a href="#write">+ Write</a>
     </nav>
-    {% for n in entries %}<div class="card">{{ f.note_card(n, base, topics, false, today) }}</div>
+    {% for n in entries %}
+    {% if n.topic == moment_topic %}{{ f.moment_card(n, base) }}
+    {% else %}<div class="card">{{ f.note_card(n, base, topics, false, today) }}</div>{% endif %}
     {% else %}
     <div class="card empty"><h2>{{ 'No matching notes' if query or view != 'all' else 'What did you notice?' }}</h2>
     <p>Save something they mentioned, a favorite snack or a question to ask later.</p><a class="mini" href="#write">Write a note →</a></div>
@@ -48,6 +53,7 @@
       {% endif %}
     </section>
     <p class="fine">Stored under your account in the server database. Server administrators can read it. No automatic AI access or shared feed.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>
+    {% if show_library %}<a class="mini" href="{{ base }}/commonplace">Open Commonplace →</a>{% endif %}
   </aside>
 </div>
 {% endblock %}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the personal library
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=5min
+Unit=commonplace-refresh.service
+
+[Install]
+WantedBy=timers.target

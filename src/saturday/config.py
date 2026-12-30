@@ -66,7 +66,12 @@ class Settings:
     reminder_topics: dict[int, tuple[str, str]] = field(default_factory=dict, repr=False)
     budget_file: str = ""
     context_file: str = ""
+    date_helpers: str = ""
     context_owner: str = ""
+    care_enabled: bool = False
+    pickup_week: str = ""
+    commonplace_socket: str = ""
+    commonplace_url: str = ""
     # OpenStreetMap services for finding a town and working out drive times. Empty switches one off.
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     valhalla_url: str = "https://valhalla1.openstreetmap.de"
@@ -133,7 +138,12 @@ def load(env: dict[str, str] | None = None) -> Settings:
         reminder_topics=topics,
         budget_file=get("BUDGET_FILE"),
         context_file=get("CONTEXT_FILE"),
+        date_helpers=get("DATE_HELPERS"),
         context_owner=get("CONTEXT_OWNER"),
+        care_enabled=get("CARE_ENABLED") == "1",
+        pickup_week=get("PICKUP_WEEK"),
+        commonplace_socket=get("COMMONPLACE_SOCKET"),
+        commonplace_url=get("COMMONPLACE_URL"),
         nominatim_url=get("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/"),
         valhalla_url=get("VALHALLA_URL", "https://valhalla1.openstreetmap.de").rstrip("/"),
         public_url=get("PUBLIC_URL").rstrip("/"),

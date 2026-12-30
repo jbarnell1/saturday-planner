@@ -1,12 +1,15 @@
+import hashlib
 import sqlite3
 from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock
 
 from commonplace import guide, refresh
 from commonplace.knowledge import OBSERVATIONS, brief
+from commonplace.memory import Moment, save_moment
 from saturday import care
+from saturday.companion import HeardBatch
 
 
 def test_only_current_topics_cross_the_boundary(monkeypatch):
@@ -66,3 +69,51 @@ def test_observation_is_private_and_optional(monkeypatch, clock, settings, db):
     assert "paint" in selected["detail"] and selected["passive"]
     assert not care.can_prompt(db, cfg, now)
     assert not db.notebook(owner)
+
+
+def test_finished_errands_read_only_the_owners_span(monkeypatch):
+    c = sqlite3.connect(":memory:")
+    c.executescript("""
+    create table voice_done(segment_id,start_char,chars,review);
+    create table segments(id,speaker_id,transcript_id,text);
+    create table speakers(id,is_self,status,do_not_profile);
+    create table transcripts(id,chunk_id);
+    create table chunks(id,device,seq);
+    create table devices(device_id,active);
+    insert into devices values('p',1);
+    insert into chunks values(4,'p',1800000000000);
+    insert into transcripts values(3,4);
+    insert into speakers values(2,1,'enrolled',0);
+    insert into segments values(1,2,3,'Family chatter. I got the lemons');
+    insert into voice_done values(1,18,14,0);""")
+    monkeypatch.setenv("CP_DEVICE", "p")
+    monkeypatch.setattr(refresh, "readonly", lambda _: nullcontext(c))
+    monkeypatch.setattr(refresh.time, "time", lambda: 1800000060)
+    [row] = refresh.finished_errands("2027-01-01T00:00:00+00:00")
+    assert (row["text"], row["at"], row["review"]) == ("got the lemons", 1800000000, False)
+    sent = []
+    monkeypatch.setattr(refresh, "run", lambda args, stdin="": sent.append(stdin))
+    refresh.pass_places(1, "2027-01-01T00:00:00+00:00")       # there is no voice_places table here
+    assert HeardBatch.model_validate_json(sent[0]).finished[0].text == "got the lemons"
+    c.execute("update speakers set do_not_profile=1")
+    assert refresh.finished_errands("2027-01-01T00:00:00+00:00") == []
+
+
+def test_a_moment_keeps_its_digest_and_a_preference_is_filed_as_one():
+    class Conn:
+        def __init__(self):
+            self.rows = []
+
+        def execute(self, sql, args=()):
+            self.rows.append((sql, args))
+            return self
+
+        def fetchone(self):
+            return dict(name="saturday")
+
+    c = Conn()
+    save_moment(c, Moment(entry=1, day="2027-03-01", body="Pancakes"), date(2027, 3, 2))
+    old = hashlib.sha256(b'{"entry":1,"day":"2027-03-01","person":"","body":"Pancakes"}').hexdigest()
+    assert c.rows[-1][1][2] == "Moments" and c.rows[-1][1][-1] == old
+    save_moment(c, Moment(entry=1, day="2027-03-01", body="Pancakes", kind="preference"), date(2027, 3, 2))
+    assert c.rows[-1][1][2] == "Preferences" and c.rows[-1][1][-1] != old

@@ -23,6 +23,27 @@
       {% endfor %}
     </section>
     {% endif %}
+    {% if proof.ask or proof.finished %}
+    <section class="card">
+      <h2>Looks finished</h2>
+      {% for r in proof.ask %}
+      <div class="reserve">
+        <div><strong>{{ r.title }}</strong><small>{{ r.why }}</small></div>
+        <form class="inline-actions" method="post" action="{{ base }}/today/places/{{ r.key }}/evidence">
+          <button class="btn small" name="do" value="done" aria-label="Finished: {{ r.title }}">Yes, done</button>
+          <button class="btn small ghost" name="do" value="wrong" aria-label="Not finished: {{ r.title }}">Not yet</button>
+        </form>
+      </div>
+      {% endfor %}
+      {% for r in proof.finished %}
+      <div class="reserve">
+        <div><strong>{{ r.title }}</strong><small>Finished by your rule</small></div>
+        <form method="post" action="{{ base }}/today/places/{{ r.key }}/evidence">
+          <button class="btn small ghost" name="do" value="undo" aria-label="Undo: {{ r.title }}">Undo</button></form>
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
     {% for rows in groups %}
     <section class="card">
       <h2>{{ rows[0].place }}</h2>
@@ -52,6 +73,22 @@
       <p class="fine">Your phone keeps the map location of each place and works out when you arrive. This page only has the name.</p>
       <p class="fine">With Listener, you can say “Remind me to get lemons next time I’m at the store”.</p>
     </section>
+    <section class="card">
+      <h2>Finish errands for me</h2>
+      <p class="fine">Off unless you choose it. Being at a place never counts. Anything unclear is only a question, and you can undo for two days.</p>
+      <form method="post" action="{{ base }}/today/places/rules" class="stack">
+        <label class="tick"><input type="checkbox" name="errand" value="true" {% if rules.errand %}checked{% endif %}> When I clearly tell Listener I got it</label>
+        <label class="tick"><input type="checkbox" name="fuel" value="true" {% if rules.fuel %}checked{% endif %}> When there is a fuel purchase for a fuel reminder</label>
+        <button class="btn small">Save</button>
+      </form>
+    </section>
+    {% if phone and phone.ready %}
+    <section class="card">
+      <h2>Your phone delivers</h2>
+      <p class="fine">{% if phone_quiet %}It has not checked in for a while. Anything it misses still comes through ntfy.{% else %}Personal reminders show as native notifications.{% endif %}</p>
+      <form method="post" action="{{ base }}/today/phone/release"><button class="btn small ghost">Use ntfy again</button></form>
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

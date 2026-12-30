@@ -18,7 +18,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
-from . import care, daily, engine, routines
+from . import care, daily, delivery, engine, routines
 from .claude import Claude
 from .notify import Notifier
 from .places import PlacesError, is_activity
@@ -362,12 +362,21 @@ class Scheduler:
                 try:
                     if job == "routine":
                         owner = int(slot.partition("/")[2] or 0)
-                        self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
-                                                path="/today", dedupe=f"routine:{slot}", tags="clock3", owner=owner)
-                        detail = "Routine reminder"
+                        day, _, at = slot.partition("/")[0].partition("T")
+                        if delivery.phone_has(self.jobs.db, self.jobs.notifier.settings, owner,
+                                              date.fromisoformat(day), at, now or self.jobs.planner.now()):
+                            detail = "On the phone"
+                        else:
+                            self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
+                                                    path="/today", dedupe=f"routine:{slot}", tags="clock3", owner=owner)
+                            detail = "Routine reminder"
                     elif job.startswith("daily_"):
                         period = next(s for s in daily.SLOTS if job == f"daily_{s.name.lower()}")
-                        if care.can_prompt(self.jobs.db, self.jobs.notifier.settings, now or self.jobs.planner.now()):
+                        if delivery.phone_has_daily(self.jobs.db, self.jobs.notifier.settings,
+                                                    date.fromisoformat(slot), period,
+                                                    now or self.jobs.planner.now()):
+                            detail = "On the phone"
+                        elif care.can_prompt(self.jobs.db, self.jobs.notifier.settings, now or self.jobs.planner.now()):
                             detail = self.jobs.daily_prompt(date.fromisoformat(slot), period)
                         else:
                             detail = "Quiet"
@@ -379,4 +388,9 @@ class Scheduler:
                     detail = f"{type(exc).__name__}: {exc}"
                     self.jobs.db.record_job(job, slot, "failed", detail)
                 ran.append((job, slot, detail))
+            for owner, key in delivery.overdue(self.jobs.db, now or self.jobs.planner.now()):
+                self.jobs.notifier.send("routine", "A reminder for today", "Open Today to check your list.",
+                                        path="/today", dedupe=f"phone:{owner}:{key}", tags="clock3", owner=owner,
+                                        fleeting=True)
+                ran.append(("phone_fallback", key, "sent"))
         return ran

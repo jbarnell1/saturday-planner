@@ -114,6 +114,14 @@ def register(app, need, page, back):
                 raise HTTPException(400, "Little moments stay in your notebook.")
             db.entry_action(user["id"], item, action)
             return back(request, "/notebook?view=moments", message="Moment deleted.")
+        if action == "copy" and entry["topic"] == "Interest":
+            # The only way a preference reaches Commonplace: a person pressing this button.
+            if not commonplace.enabled(settings, user) or request.headers.get("sec-fetch-site") != "same-origin":
+                raise HTTPException(403, "Approve this preference from your private notebook.")
+            if not commonplace.copy_moment(settings, user, entry):
+                return back(request, f"/notebook?edit={item}#write",
+                            error="Copy not confirmed. Check the Saturday connection in Commonplace.")
+            return back(request, "/notebook", message="Preference kept in Commonplace.")
         if action not in ("done", "undo", "snooze", "pin", "delete"):
             raise HTTPException(400, "Choose a note action.")
         tomorrow = planner.today() + timedelta(days=1)

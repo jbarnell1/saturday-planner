@@ -1,4 +1,5 @@
-"""Take spoken place reminders from the host's refresh job on stdin: python -m saturday.heard
+"""Take spoken place reminders, and errands the owner said were finished, on stdin from the
+host's refresh job: python -m saturday.heard
 
 Run inside the app's container by the same local job that already reads both databases, so there
 is no new network path or credential. Prints a count and never the words."""

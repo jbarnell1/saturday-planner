@@ -53,9 +53,11 @@ def copy_moment(settings, user, entry):
         return False
     from .db import MOMENT_TOPIC
 
-    if entry["topic"] != MOMENT_TOPIC:
+    if entry["topic"] not in (MOMENT_TOPIC, "Interest"):
         return False
     payload = dict(entry=entry["id"], person=entry["person"], body=entry["body"], day=entry["saved"])
+    if entry["topic"] == "Interest":
+        payload["kind"] = "preference"
     conn = Local(str(Path(settings.commonplace_socket).with_name("moments.sock")), timeout=3)
     try:
         conn.request("POST", "/v1/moments", json.dumps(payload),

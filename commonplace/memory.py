@@ -61,17 +61,21 @@ class Moment(BaseModel):
     day: date
     person: str = Field(default="", max_length=60)
     body: str = Field(min_length=1, max_length=2000)
+    kind: Literal["moment", "preference"] = "moment"
 
 
 def save_moment(c, moment, today):
     active = c.execute("SELECT name FROM sources WHERE name='saturday' AND enabled FOR UPDATE").fetchone()
     if not active or moment.day > today or "\x00" in moment.person + moment.body:
         raise HTTPException(409, "Moment unavailable")
-    key = hashlib.sha256(moment.model_dump_json().encode()).hexdigest()
-    title = moment.person or "Little moment"
+    # Moments keep the digest they had before there was a kind, so earlier copies are not repeated.
+    kept = moment.model_dump_json(exclude={"kind"} if moment.kind == "moment" else None)
+    key = hashlib.sha256(kept.encode()).hexdigest()
+    topic, title = ("Moments", "Little moment") if moment.kind == "moment" else ("Preferences", "Preference")
+    title = moment.person or title
     c.execute("""INSERT INTO notes(id,day,topic,title,body,origin,copy_key)
-        VALUES (%s,%s,'Moments',%s,%s,'saturday',%s) ON CONFLICT(copy_key) DO NOTHING""",
-              (uuid4(), moment.day, title, moment.body, key))
+        VALUES (%s,%s,%s,%s,%s,'saturday',%s) ON CONFLICT(copy_key) DO NOTHING""",
+              (uuid4(), moment.day, topic, title, moment.body, key))
     return {"ok": True}
 
 

@@ -81,6 +81,24 @@ include the reading, application and an idea. Reference-only sends just a citati
 - **Pause** affects every planner's personal alerts and reflections through the rest of
   the local day. Outing notifications on `SAT_NTFY_URL` continue independently.
 
+## Reminders at a place
+
+**Places** holds things to remember next time you are somewhere, grouped by place. They have no
+due date and stay off Today. The optional
+[Listener Android app](https://github.com/jbarnell1/listener/tree/main/android) syncs the list and
+shows the reminder when you arrive. Use the same place name in both. Connect it with this
+app's private HTTPS address; it needs Tailscale sign-in.
+
+The phone sends a name and the text, never a location or a visit. `POST /api/companion/sync`
+takes `add` and `done`, returns the open list, and rejects any other field. Finishing a
+reminder on either side finishes it on both. See D-018.
+
+With Commonplace's Listener feed connected, you can also say "Remind me to get lemons next
+time I'm at the store". The host's refresh job passes it on within about five minutes, using
+`python -m saturday.heard` inside the container. Repeats of an open or just finished reminder
+are dropped. Anything Listener was unsure about, and anything past five a day, waits under
+**Check these** on Places without a notification and leaves after two weeks. See D-019.
+
 ## Budget adapter
 
 The budgeting service owns the live connection. Export a single JSON object or an array
@@ -121,6 +139,48 @@ limits for comparison. It never changes a rule or deducts an outing twice. Gift 
 stay free by default. A fresh gift balance of at least $5 allows a treat suggestion capped
 at the lesser of $10 and the remaining amount. Missing or invalid data cannot enable it.
 The app never buys anything or writes back to the budgeting service.
+
+## Saturday on your phone
+
+The Listener Android app (1.6 or newer) has **Today**, **Remember**, **Places**, **Listener** and
+**Settings**. It keeps an encrypted copy of the next day and a half, so lists, readings and
+reminders work with no signal. Changes made offline are sent once when Saturday is in reach.
+
+**Personal notifications** start off. In the app's Settings, turn on **Show them on this phone**
+and tap **It works** on the test. From then on:
+
+| Situation | Who sends the reminder |
+|---|---|
+| The phone has stored it | The phone |
+| The phone has not stored it yet | ntfy |
+| Stored, but no word 20 minutes after it was due | ntfy, once, without the details |
+| Notifications blocked, or switched off in the app | ntfy |
+| Lost phone | ntfy, after **Use ntfy again** on Places |
+
+Infrastructure alerts and outing nudges stay on `SAT_NTFY_URL`. Daily reflections move to the
+phone only when one planner reads the daily topic. With several planners, set `SAT_DAILY_OWNER`
+to the account number of its only reader, or leave it empty to keep reflections on ntfy.
+A late reflection is dropped, not sent again.
+
+The phone can also show one useful card on leaving or reaching a saved place, such as a pickup
+on leaving work. Chores wait while an outing or protected time is under way. The phone decides
+where it is and never tells Saturday. See D-020 and D-021.
+
+### Finishing errands
+
+**Finish errands for me** has two rules, both off. With a rule off, matching evidence only asks
+under **Looks finished**. With it on, plain evidence that fits exactly one reminder finishes it,
+and **Undo** stays for two days. Being at a place never counts.
+
+- **When I clearly say I got it** uses the owner's own words from the Listener feed.
+- **When a fuel purchase fits a fuel reminder** reads `SAT_FUEL_FILE`, a small file written by
+  your own finance service. Saturday does not connect to a bank. It holds dates only:
+
+```json
+{"as_of": "2027-03-03T12:00:00-06:00", "fuel": ["2027-03-03T11:40:00-06:00"]}
+```
+
+A file older than 36 hours, or one with any other field, is ignored.
 
 ## Daily context
 

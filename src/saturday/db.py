@@ -64,6 +64,29 @@ CREATE TABLE IF NOT EXISTS family_time (
 );
 CREATE INDEX IF NOT EXISTS family_time_owner ON family_time(owner, day);
 
+CREATE TABLE IF NOT EXISTS place_reminders (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL,
+  place TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL, done_at TEXT,
+  heard INTEGER NOT NULL DEFAULT 0, review INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(owner, key)
+);
+
+CREATE TABLE IF NOT EXISTS companion_cards (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL,
+  target TEXT NOT NULL, at INTEGER, until INTEGER, made INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'planned' CHECK (state IN ('planned','held','shown','sent','closed')),
+  PRIMARY KEY(owner, key)
+);
+CREATE TABLE IF NOT EXISTS companion_requests (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL,
+  result TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(owner, id)
+);
+CREATE TABLE IF NOT EXISTS companion_evidence (
+  owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, seen TEXT NOT NULL,
+  key TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(owner, seen)
+);
+
 CREATE TABLE IF NOT EXISTS routine_history (
   owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, routine INTEGER NOT NULL,
   day TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY(owner, routine, day)
@@ -206,7 +229,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 JSON_COLUMNS = {
     "hours", "modes", "packing", "dates", "forecast", "reasons", "flags", "idea_ids", "attrs",
-    "effect", "evidence", "tool_calls", "before", "after", "data", "places",
+    "effect", "evidence", "tool_calls", "target", "before", "after", "data", "places",
 }
 # Columns added after 0.1.0. Applied to old and new databases alike, so nothing needs migrating by hand.
 MIGRATIONS = [
@@ -217,6 +240,9 @@ MIGRATIONS = [
     ("stops", "confirmed_by", "TEXT NOT NULL DEFAULT ''"),
     ("stops", "hours_note", "TEXT NOT NULL DEFAULT ''"),
     ("towns", "drive_source", "TEXT NOT NULL DEFAULT ''"),   # "person" once someone typed it
+    ("place_reminders", "heard", "INTEGER NOT NULL DEFAULT 0"),    # spoken to Listener
+    ("place_reminders", "review", "INTEGER NOT NULL DEFAULT 0"),   # waiting for a quiet yes or no
+    ("place_reminders", "done_by", "TEXT NOT NULL DEFAULT ''"),    # "evidence" when a rule finished it
 ]
 IDEA_FIELDS = [
     "key", "name", "town", "area", "address", "drive", "role", "category", "cost", "cost_notes",
@@ -392,6 +418,160 @@ class DB:
 
     def routines(self, owner: int) -> list[dict]:
         return self.all("SELECT * FROM routines WHERE owner = ? ORDER BY at, id", [owner])
+
+    def place_reminders(self, owner: int) -> list[dict]:
+        return self.all("SELECT * FROM place_reminders WHERE owner=? AND done_at IS NULL AND review=0 "
+                        "ORDER BY created_at, rowid", [owner])
+
+    def place_checks(self, owner: int, since: str) -> list[dict]:
+        return self.all("SELECT * FROM place_reminders WHERE owner=? AND done_at IS NULL AND review=1 "
+                        "AND created_at>=? ORDER BY created_at DESC, rowid DESC LIMIT 20", [owner, since])
+
+    def keep_place_check(self, owner: int, key: str) -> bool:
+        return bool(self.run("UPDATE place_reminders SET review=0 WHERE owner=? AND key=? AND review=1 "
+                             "AND done_at IS NULL", [owner, key]))
+
+    def hear_place_reminders(self, owner: int, rows: list[dict], day: str, recent: str, daily: int,
+                             limit: int) -> int:
+        """Add what was spoken, once. The same words for the same place are not repeated while
+        open or just after finishing, and only a few a day skip the check."""
+        added = 0
+        with self.conn() as c:
+            if not c.execute("SELECT 1 FROM users WHERE id=? AND role='planner'", [owner]).fetchone():
+                return 0
+            for r in rows:
+                known = c.execute("SELECT place, text FROM place_reminders WHERE owner=? AND "
+                                  "(key=? OR done_at IS NULL OR done_at>=?)", [owner, r["key"], recent]).fetchall()
+                same = [r["place"].casefold(), r["text"].casefold()]
+                if (len(known) >= limit or any([k[0].casefold(), k[1].casefold()] == same for k in known)
+                        or c.execute("SELECT 1 FROM place_reminders WHERE owner=? AND key=?",
+                                     [owner, r["key"]]).fetchone()):
+                    continue
+                today = c.execute("SELECT count(*) FROM place_reminders WHERE owner=? AND heard=1 AND review=0 "
+                                  "AND created_at>=?", [owner, day]).fetchone()[0]
+                c.execute("INSERT INTO place_reminders(owner,key,place,text,created_at,heard,review) "
+                          "VALUES (?,?,?,?,?,1,?)",
+                          [owner, r["key"], r["place"], r["text"], now(), int(r["review"] or today >= daily)])
+                added += 1
+        return added
+
+    def sync_place_reminders(self, owner: int, add: list[dict], done: list[str], limit: int) -> bool:
+        """All of it or none of it. A key seen before is left as it is, finished ones included."""
+        with self.conn() as c:
+            fresh = {r["key"] for r in add} - set(done) - {
+                r[0] for r in c.execute("SELECT key FROM place_reminders WHERE owner=?", [owner])}
+            waiting = {r[0] for r in c.execute(
+                "SELECT key FROM place_reminders WHERE owner=? AND done_at IS NULL AND review=0", [owner])}
+            if fresh and len((waiting - set(done)) | fresh) > limit:
+                return False
+            c.executemany("INSERT OR IGNORE INTO place_reminders(owner,key,place,text,created_at) VALUES (?,?,?,?,?)",
+                          [(owner, r["key"], r["place"], r["text"], now()) for r in add])
+            c.executemany("UPDATE place_reminders SET done_at=? WHERE owner=? AND key=? AND done_at IS NULL",
+                          [(now(), owner, key) for key in done])
+        return True
+
+    # --- the phone companion ------------------------------------------------------------------
+
+    def plan_cards(self, owner: int, refs: dict[str, tuple], stamp: float) -> dict[str, str]:
+        """Record what the phone may show and return each card's state. A card that has dropped
+        out of the plan is let go, so ntfy or a later plan can still pick it up."""
+        with self.conn() as c:
+            c.executemany("INSERT INTO companion_cards(owner,key,target,at,until,made) VALUES (?,?,?,?,?,?) "
+                          "ON CONFLICT(owner,key) DO UPDATE SET target=excluded.target, at=excluded.at, "
+                          "until=excluded.until",
+                          [(owner, k, json.dumps(ref), at, until, int(stamp)) for k, (ref, at, until) in refs.items()])
+            rows = c.execute("SELECT key, state FROM companion_cards WHERE owner=?", [owner]).fetchall()
+            c.executemany("UPDATE companion_cards SET state='planned' WHERE owner=? AND key=? AND state='held' "
+                          "AND until>?", [(owner, r["key"], stamp) for r in rows if r["key"] not in refs])
+            c.execute("DELETE FROM companion_cards WHERE owner=? AND made<? AND state<>'held'",
+                      [owner, int(stamp) - 30 * 86400])
+        return {r["key"]: r["state"] for r in rows}
+
+    def card(self, owner: int, key: str) -> dict | None:
+        return self.one("SELECT * FROM companion_cards WHERE owner=? AND key=?", [owner, key])
+
+    def hold_cards(self, owner: int, keys: list[str], stamp: float) -> None:
+        with self.conn() as c:
+            c.executemany("UPDATE companion_cards SET state='held' WHERE owner=? AND key=? AND state='planned' "
+                          "AND at IS NOT NULL AND until>?", [(owner, k, stamp) for k in keys])
+
+    def shown_cards(self, owner: int, keys: list[str]) -> None:
+        with self.conn() as c:
+            c.executemany("UPDATE companion_cards SET state='shown' WHERE owner=? AND key=? AND state='held'",
+                          [(owner, k) for k in keys])
+
+    def release_cards(self, owner: int, stamp: float) -> None:
+        """Hand future cards back. One already due keeps its place in the queue for the fallback."""
+        self.run("UPDATE companion_cards SET state='planned' WHERE owner=? AND state='held' AND at>?", [owner, stamp])
+
+    def close_card(self, owner: int, key: str, reopen: bool = False) -> None:
+        self.run("UPDATE companion_cards SET state=? WHERE owner=? AND key=?",
+                 ["planned" if reopen else "closed", owner, key])
+
+    def claim_card(self, owner: int, key: str, target: dict, stamp: float) -> bool:
+        """True when ntfy may send this one, decided and recorded in one step."""
+        with self.conn() as c:
+            c.execute("INSERT OR IGNORE INTO companion_cards(owner,key,target,made) VALUES (?,?,?,?)",
+                      [owner, key, json.dumps(target), int(stamp)])
+            return bool(c.execute("UPDATE companion_cards SET state='sent' WHERE owner=? AND key=? "
+                                  "AND state='planned'", [owner, key]).rowcount)
+
+    def lapsed_cards(self, stamp: float) -> list[dict]:
+        """Held past their time with no word from the phone. Each is returned only once."""
+        rows = self.all("SELECT owner, key, target, until FROM companion_cards "
+                        "WHERE state='held' AND until<=?", [stamp])
+        return [r for r in rows if self.run("UPDATE companion_cards SET state='sent' WHERE owner=? AND key=? "
+                                            "AND state='held'", [r["owner"], r["key"]])]
+
+    def request_result(self, owner: int, id: str) -> str | None:
+        return self.value("SELECT result FROM companion_requests WHERE owner=? AND id=?", [owner, id])
+
+    def record_request(self, owner: int, id: str, result: str) -> None:
+        self.run("INSERT OR IGNORE INTO companion_requests VALUES (?,?,?,?)", [owner, id, result, now()])
+
+    def remember(self, owner: int, id: str, table: str, row: dict) -> None:
+        """Save a quick note once, together with the proof that it was saved."""
+        assert table in ("notebook", "daily_items")
+        with self.conn() as c:
+            if c.execute("INSERT OR IGNORE INTO companion_requests VALUES (?,?,?,?)",
+                         [owner, id, "ok", now()]).rowcount:
+                row = dict(row, owner=owner)
+                c.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' for _ in row)})",
+                          tuple(_encode(v) for v in row.values()))
+
+    def finish_routine_day(self, owner: int, item: int, day: date, done: bool) -> None:
+        """A late button press for yesterday counts for yesterday and leaves today alone."""
+        newer = self.value("SELECT done_on FROM routines WHERE owner=? AND id=?", [owner, item])
+        if newer and newer > str(day):
+            return
+        self.mark_routine(owner, item, day, done)
+
+    def add_evidence(self, owner: int, key: str, kind: str, seen: str, finish: bool) -> None:
+        """One observation counts once, including after it was dismissed or undone."""
+        with self.conn() as c:
+            if c.execute("INSERT OR IGNORE INTO companion_evidence(owner,seen,key,kind,at) VALUES (?,?,?,?,?)",
+                         [owner, seen, key, kind, now()]).rowcount and finish:
+                c.execute("UPDATE place_reminders SET done_at=?, done_by='evidence' WHERE owner=? AND key=? "
+                          "AND done_at IS NULL", [now(), owner, key])
+
+    def evidence(self, owner: int) -> list[dict]:
+        return self.all("SELECT p.key, p.text, min(e.kind) AS kind FROM companion_evidence e "
+                        "JOIN place_reminders p ON p.owner=e.owner AND p.key=e.key "
+                        "WHERE e.owner=? AND NOT e.dismissed AND p.done_at IS NULL AND p.review=0 "
+                        "GROUP BY p.key ORDER BY min(e.at) LIMIT 5", [owner])
+
+    def dismiss_evidence(self, owner: int, key: str) -> None:
+        self.run("UPDATE companion_evidence SET dismissed=1 WHERE owner=? AND key=?", [owner, key])
+
+    def finished_for_you(self, owner: int, since: str) -> list[dict]:
+        return self.all("SELECT key, text FROM place_reminders WHERE owner=? AND done_by='evidence' "
+                        "AND done_at>=? ORDER BY done_at DESC LIMIT 10", [owner, since])
+
+    def reopen_place_reminder(self, owner: int, key: str) -> bool:
+        """Undo is only for what a rule finished. A person's own tap stays final."""
+        self.dismiss_evidence(owner, key)
+        return bool(self.run("UPDATE place_reminders SET done_at=NULL, done_by='' WHERE owner=? AND key=? "
+                             "AND done_by='evidence'", [owner, key]))
 
     def import_routines(self, owner: int, rows: list[dict]) -> int:
         with self.conn() as c:

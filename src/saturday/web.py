@@ -26,6 +26,7 @@ from . import (
     auth,
     care,
     commonplace,
+    companion,
     daily,
     day_context,
     engine,
@@ -174,7 +175,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
         )
         response = templates.TemplateResponse(request, name, context)
         if name in {"notebook.html", "moments.html", "time.html", "reflect.html", "review.html", "suggest.html",
-                    "today.html", "routines.html", "settings.html"}:
+                    "today.html", "routines.html", "places.html", "settings.html"}:
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
         if flash:
@@ -292,6 +293,7 @@ def create_app(settings: Settings | None = None, *, db: DB | None = None, clock=
 
     family_web.register(app, need, page, back)
     commonplace.register(app, settings, need)
+    companion.register(app, need, page, back)
 
     # --- Today --------------------------------------------------------------------------------
 

@@ -1,5 +1,6 @@
 """Host-only pull adapter. Never mount Docker or source databases in the library."""
 
+import hashlib
 import http.client
 import json
 import os
@@ -347,6 +348,62 @@ def bookmarks(identity, connected, now):
     return captures, rows is not None
 
 
+def heard_places(connected):
+    """Deliberate "next time I'm at" reminders from the paired owner, by offset. Listener has
+    already dropped other voices, cancellations and guesses, and marked what needs a check."""
+    now = time.time()
+    start = max(now - 86400, datetime.fromisoformat(connected).timestamp())
+    with readonly(BASE / "listener/data/listener.db") as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='voice_places'").fetchone():
+            return []
+        rows = c.execute(
+            """SELECT g.id,ch.seq,substr(g.text,v.start_char+1,v.chars),
+                substr(g.text,v.place_start+1,v.place_chars),v.review
+            FROM voice_places v JOIN segments g ON g.id=v.segment_id
+            JOIN speakers s ON s.id=g.speaker_id JOIN transcripts t ON t.id=g.transcript_id
+            JOIN chunks ch ON ch.id=t.chunk_id JOIN devices d ON d.device_id=ch.device
+            WHERE ch.device=? AND d.active=1 AND ch.seq BETWEEN ? AND ?
+            AND s.is_self=1 AND s.status='enrolled' AND s.do_not_profile=0
+            AND (SELECT count(*) FROM speakers WHERE is_self=1)=1
+            ORDER BY ch.seq DESC LIMIT 24""",
+            (os.environ["CP_DEVICE"], int(start * 1000), int(now * 1000)),
+        ).fetchall()
+    return [dict(key=hashlib.sha256(f"listener:{seg}:{seq}".encode()).hexdigest()[:32], place=place,
+                 text=text[:1].upper() + text[1:], review=bool(review))
+            for seg, seq, text, place, review in reversed(rows) if text and place]
+
+
+def finished_errands(connected):
+    """Short spans where the paired owner said "I got ...". Saturday compares each with the open
+    list and keeps only which reminder it fits, never the words."""
+    now = time.time()
+    start = max(now - 86400, datetime.fromisoformat(connected).timestamp())
+    with readonly(BASE / "listener/data/listener.db") as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='voice_done'").fetchone():
+            return []
+        rows = c.execute(
+            """SELECT g.id,ch.seq,substr(g.text,v.start_char+1,v.chars),v.review
+            FROM voice_done v JOIN segments g ON g.id=v.segment_id
+            JOIN speakers s ON s.id=g.speaker_id JOIN transcripts t ON t.id=g.transcript_id
+            JOIN chunks ch ON ch.id=t.chunk_id JOIN devices d ON d.device_id=ch.device
+            WHERE ch.device=? AND d.active=1 AND ch.seq BETWEEN ? AND ?
+            AND s.is_self=1 AND s.status='enrolled' AND s.do_not_profile=0
+            AND (SELECT count(*) FROM speakers WHERE is_self=1)=1
+            ORDER BY ch.seq DESC LIMIT 24""",
+            (os.environ["CP_DEVICE"], int(start * 1000), int(now * 1000)),
+        ).fetchall()
+    return [dict(key=hashlib.sha256(f"done:{seg}:{seq}".encode()).hexdigest()[:32], text=text, at=seq // 1000,
+                 review=bool(review)) for seg, seq, text, review in reversed(rows) if len(text or "") > 1]
+
+
+def pass_places(owner, connected):
+    batch = dict(owner=owner, rows=heard_places(connected))
+    if done := finished_errands(connected):
+        batch["finished"] = done
+    if len(batch) > 2 or batch["rows"]:
+        run(["saturday-saturday-1", "python", "-m", "saturday.heard"], json.dumps(batch))
+
+
 def publish_health(library, listener):
     # Only deployment health booleans cross the chat boundary. No dates of recordings or counts.
     folder = ROOT / "chat-status"
@@ -393,6 +450,11 @@ def main():
                     captures = keeper_history(d)
             except Exception as exc:
                 print(name, "memory choices unavailable", type(exc).__name__)
+        if ttl and name == "listener":
+            try:
+                pass_places(owner, source["connected"])
+            except Exception as exc:
+                print("place reminders unavailable", type(exc).__name__)
         try:
             request(
                 dict(

@@ -50,6 +50,12 @@
         <a class="mini" href="{{ base }}/notebook">Cancel</a>
         <details><summary class="mini">Delete…</summary><button name="action" value="delete" class="mini danger">Delete note and reminder</button></details>
       </form>
+      {% if show_library and selected.topic == 'Interest' %}
+      <form class="sub-card" method="post" action="{{ base }}/notebook/{{ selected.id }}/action">
+        <p class="fine">Nothing goes to Commonplace until you approve it here. It copies the last saved text, name and date.</p>
+        <button class="btn small" name="action" value="copy">Keep as a preference</button>
+      </form>
+      {% endif %}
       {% endif %}
     </section>
     <p class="fine">Stored under your account in the server database. Server administrators can read it. No automatic AI access or shared feed.{% if auth_mode == 'none' %} This demo allows switching accounts. Use fictional details only.{% endif %}</p>

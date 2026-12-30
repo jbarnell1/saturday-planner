@@ -30,7 +30,7 @@
 {% endmacro %}
 
 {% macro links(base, here, planner, mode) %}
-{% set main = [('/today','today','Today'),('/notebook','notes','Notebook'),('/time','time','Family time'),('/today/routines','chores','Routines'),('/reflect','faith','Reflection'),('/review','review','Weekly review')] %}
+{% set main = [('/today','today','Today'),('/notebook','notes','Notebook'),('/time','time','Family time'),('/today/routines','chores','Routines'),('/today/places','plan','Places'),('/reflect','faith','Reflection'),('/review','review','Weekly review')] %}
 {% set outings = [('/','weekend','Saturday'),('/plan','plan','Plan an outing'),('/surprise','surprise','Surprise me'),('/ideas','ideas','Idea bank'),('/learned','notes','Learned')] %}
 {% set menu = main + outings + [('/settings','settings','Settings')] if planner else [outings[0],outings[2],('/add','add','Add idea')] %}
 {% set compact = ['today','notes','time','chores','weekend'] %}

@@ -69,6 +69,8 @@ class Settings:
     date_helpers: str = ""
     context_owner: str = ""
     care_enabled: bool = False
+    daily_owner: str = ""   # the one planner who reads the daily topic, when there are several
+    fuel_file: str = ""
     pickup_week: str = ""
     commonplace_socket: str = ""
     commonplace_url: str = ""
@@ -141,6 +143,8 @@ def load(env: dict[str, str] | None = None) -> Settings:
         date_helpers=get("DATE_HELPERS"),
         context_owner=get("CONTEXT_OWNER"),
         care_enabled=get("CARE_ENABLED") == "1",
+        daily_owner=get("DAILY_OWNER"),
+        fuel_file=get("FUEL_FILE"),
         pickup_week=get("PICKUP_WEEK"),
         commonplace_socket=get("COMMONPLACE_SOCKET"),
         commonplace_url=get("COMMONPLACE_URL"),

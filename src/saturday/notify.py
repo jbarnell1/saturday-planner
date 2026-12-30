@@ -31,7 +31,7 @@ class Notifier:
         self._post = post or _http_post
 
     def send(self, kind: str, title: str, body: str = "", *, path: str = "", dedupe: str | None = None,
-             tags: str = "calendar", owner: int = 0) -> bool:
+             tags: str = "calendar", owner: int = 0, fleeting: bool = False) -> bool:
         """Raise a nudge once. Returns False when this exact one (same dedupe key) already went out."""
         url = f"{self.settings.public_url}{path}" if self.settings.public_url else ""
         row = self.db.add_notification(kind, title, body, url or path, dedupe)
@@ -52,6 +52,9 @@ class Notifier:
             headers = {"Title": title.encode("ascii", "replace").decode(), "Tags": tags}
             if url:
                 headers["Click"] = url
+            if fleeting:
+                # A phone that is offline may already have shown this one. Do not queue a copy for it.
+                headers["Cache"] = "no"
             if token:
                 headers["Authorization"] = f"Bearer {token}"
             try:

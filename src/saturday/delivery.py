@@ -184,7 +184,8 @@ def _daily(db, settings, day, slot, raw, tz, owner):
     verse = daily.reading(day, slot)
     short = db.meta("reference_only") == "yes"
     yield _card(key, "scripture", f"{slot.name} · {verse.reference} (WEB)",
-                "Open Today to read it." if short else verse.text, at, at + timedelta(hours=1), at + timedelta(hours=4), ref, slot=raw, quiet=False)
+                "Open Today to read it." if short else verse.text, at, at + timedelta(hours=1),
+                at + timedelta(hours=4), ref, slot=raw, quiet=False)
 
 
 def alternatives(day: date, slot) -> list[dict]:
